@@ -1,0 +1,140 @@
+# Manually regenerate package-lock.json on a runner that has real npm registry access.
+# - Never touches application code (guard step fails if anything except package-lock.json changed).
+# - Proves the generated lockfile is accepted by `npm ci`.
+# - Publishes: artifact (lockfile + summary) and, when allowed, a Pull Request. Never pushes to main.
+name: Regenerate lockfile
+
+on:
+  workflow_dispatch:
+    inputs:
+      fresh:
+        description: "Delete the lockfile first and resolve everything again (bigger diff). Default: keep current versions and only fill missing metadata."
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  regenerate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Keep a copy of the current lockfile
+        run: |
+          if [ -f package-lock.json ]; then
+            cp package-lock.json /tmp/old-package-lock.json
+          else
+            echo '{"packages":{}}' > /tmp/old-package-lock.json
+          fi
+
+      - name: Regenerate package-lock.json (lockfile only, no install scripts)
+        env:
+          FRESH: ${{ inputs.fresh }}
+        run: |
+          node -v && npm -v
+          if [ "$FRESH" = "true" ]; then rm -f package-lock.json; fi
+          npm install --package-lock-only --ignore-scripts
+
+      - name: Guard - only package-lock.json may change
+        run: |
+          CHANGED="$(git status --porcelain | awk '{print $2}')"
+          echo "Changed files:"; echo "$CHANGED"
+          if [ -n "$CHANGED" ] && [ "$CHANGED" != "package-lock.json" ]; then
+            echo "::error::Application files changed. Aborting."; exit 1
+          fi
+
+      - name: Prove the new lockfile is accepted by npm ci (strict)
+        id: strict
+        continue-on-error: true
+        run: |
+          rm -rf node_modules
+          npm ci
+
+      - name: Fallback check with --legacy-peer-deps (only if strict failed)
+        id: legacy
+        if: steps.strict.outcome == 'failure'
+        continue-on-error: true
+        run: |
+          rm -rf node_modules
+          npm ci --legacy-peer-deps
+
+      - name: Build dependency-change summary
+        run: |
+          node - <<'NODE'
+          const fs = require('fs');
+          const load = (p) => JSON.parse(fs.readFileSync(p, 'utf8')).packages || {};
+          const oldP = load('/tmp/old-package-lock.json');
+          const newP = load('package-lock.json');
+          const name = (k) => k.replace(/^.*node_modules\//, '');
+          const added = [], removed = [], changed = [];
+          for (const [k, v] of Object.entries(newP)) {
+            if (!k) continue;
+            if (!(k in oldP)) added.push(`${name(k)}@${v.version}`);
+            else if (oldP[k].version !== v.version) changed.push(`${name(k)}: ${oldP[k].version} -> ${v.version}`);
+          }
+          for (const [k, v] of Object.entries(oldP)) {
+            if (k && !(k in newP)) removed.push(`${name(k)}@${v.version}`);
+          }
+          const meta = (p) => {
+            const e = Object.entries(p).filter(([k, v]) => k && !v.link);
+            return { total: e.length, resolved: e.filter(([, v]) => v.resolved).length, integrity: e.filter(([, v]) => v.integrity).length };
+          };
+          const mo = meta(oldP), mn = meta(newP);
+          const list = (t, a) => `### ${t} (${a.length})\n` + (a.length ? a.slice(0, 80).map((x) => `- ${x}`).join('\n') + (a.length > 80 ? `\n- ... and ${a.length - 80} more` : '') : '_none_') + '\n';
+          const strict = '${{ steps.strict.outcome }}';
+          const legacy = '${{ steps.legacy.outcome }}';
+          const md = [
+            '## Lockfile regeneration summary',
+            `- Packages with \`resolved\`: ${mo.resolved}/${mo.total} -> **${mn.resolved}/${mn.total}**`,
+            `- Packages with \`integrity\`: ${mo.integrity}/${mo.total} -> **${mn.integrity}/${mn.total}**`,
+            `- \`npm ci\` (strict) on new lockfile: **${strict}**`,
+            `- \`npm ci --legacy-peer-deps\` fallback: **${legacy || 'skipped'}**`,
+            strict === 'failure' ? '> Strict npm ci failed. If only the legacy fallback passed, the project needs peer-dependency handling (for example an .npmrc with legacy-peer-deps=true) before the root Dockerfile can use plain npm ci.' : '',
+            '',
+            list('Added', added), list('Removed', removed), list('Version changed', changed),
+          ].join('\n');
+          fs.writeFileSync('lockfile-summary.md', md);
+          fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, md);
+          NODE
+
+      - name: Does the lockfile differ?
+        id: diff
+        run: |
+          if [ -n "$(git status --porcelain -- package-lock.json)" ]; then echo "changed=true" >> "$GITHUB_OUTPUT"; else echo "changed=false" >> "$GITHUB_OUTPUT"; fi
+
+      - name: Upload artifact (new lockfile + summary)
+        uses: actions/upload-artifact@v4
+        with:
+          name: regenerated-lockfile
+          path: |
+            package-lock.json
+            lockfile-summary.md
+
+      - name: Fail if lockfile was not accepted by npm ci
+        if: steps.strict.outcome != 'success' && steps.legacy.outcome != 'success'
+        run: |
+          echo "::error::Generated package-lock.json failed both strict npm ci and --legacy-peer-deps validation. Inspect the uploaded artifact and summary."
+          exit 1
+
+      - name: Open Pull Request (never pushes to main)
+        if: steps.diff.outputs.changed == 'true'
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          BRANCH="chore/regenerate-lockfile-${{ github.run_id }}-${{ github.run_attempt }}"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout -b "$BRANCH"
+          git add package-lock.json
+          git commit -m "chore: regenerate package-lock.json (resolved + integrity metadata)"
+          git push origin "$BRANCH"
+          gh pr create --title "chore: regenerate package-lock.json" --body-file lockfile-summary.md --base "${{ github.event.repository.default_branch }}" --head "$BRANCH"

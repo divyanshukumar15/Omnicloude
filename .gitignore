@@ -15,7 +15,9 @@ temp/
 diagnostic-*.txt
 .env*
 !.env.example
-artifacts/
+artifacts/*
+!artifacts/live-verification-report.json
+!artifacts/remote-production-verification-report.json
 .aistudio/
 backups/
 *.txt.tmp

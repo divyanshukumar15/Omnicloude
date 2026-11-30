@@ -1,0 +1,75 @@
+# Validation only: never commits or pushes anything.
+# npm ci -> lint -> tests -> vite build -> Docker build (app + worker) -> container boot smoke test.
+name: CI
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Install (reproducible, from package-lock.json)
+        run: npm ci
+      - name: Lint (tsc --noEmit)
+        run: npm run lint
+      - name: Tests
+        run: npm test
+      - name: Build UI
+        run: npm run build
+
+  docker:
+    runs-on: ubuntu-latest
+    needs: validate
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build control app image
+        run: docker build -t omnihub-govjobs:ci .
+
+      - name: Build acquisition worker image
+        run: docker build -f worker/Dockerfile.production -t omnihub-acquisition-worker:ci .
+
+      - name: Fail-closed proof - insecure production config must NOT start
+        run: |
+          set +e
+          timeout 90 docker run --rm -e NODE_ENV=production omnihub-govjobs:ci > /tmp/insecure.log 2>&1
+          CODE=$?
+          tail -20 /tmp/insecure.log
+          if [ "$CODE" -eq 0 ] || [ "$CODE" -eq 124 ]; then echo "::error::Insecure production config did not exit with an error (exit $CODE)"; exit 1; fi
+          echo "Container refused to start (exit $CODE) as expected."
+
+      - name: Boot smoke test - secure config must become healthy
+        run: |
+          docker run -d --name app -p 3000:3000 \
+            -e NODE_ENV=production \
+            -e CONTROL_APP_AUTH_TOKEN=ci-token-0123456789abcdef0123456789abcdef \
+            -e CORS_ALLOWED_ORIGINS=https://example.com \
+            -e GEMINI_API_KEY=ci-dummy-key \
+            omnihub-govjobs:ci
+          for i in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:3000/health; then echo; echo "Healthy after ${i}s"; exit 0; fi
+            sleep 1
+          done
+          echo "::error::Container did not become healthy"; docker logs app | tail -60; exit 1
+
+      - name: Container logs
+        if: always()
+        run: docker logs app 2>&1 | tail -80 || true

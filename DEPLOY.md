@@ -1,0 +1,48 @@
+# Deploy Guide (Hinglish)
+
+Ye app ek lagatar chalne wala server hai (SQLite database + PDF storage + scheduler).
+Vercel/Netlify jaise serverless par ye NAHI chalega. Persistent disk wala host chahiye:
+Render (Web Service + Disk), Railway (Volume), ya koi chhota VPS (Hostinger/DigitalOcean/AWS Lightsail).
+
+## 1. GitHub par daalo
+- Is folder ko GitHub repo me push karo (package-lock.json aur Dockerfile ZAROOR include karo).
+- .env kabhi commit mat karna.
+
+## 2. Render par (sabse aasaan)
+1. render.com -> New -> Web Service -> apna repo chuno.
+2. Runtime: Docker (root Dockerfile apne aap use hoga).
+3. Disk add karo: Mount path `/app/data` (DATABASE_PATH=/app/data/govjobs.db, DOCUMENT_STORAGE_DIR=/app/data/documents), size 1 GB+ (disk ke liye paid instance chahiye).
+4. Environment variables (.env.example dekh kar) daalo, kam se kam:
+   - NODE_ENV=production
+   - CONTROL_APP_AUTH_TOKEN=<lamba random password>
+   - CORS_ALLOWED_ORIGINS=https://<aapka-render-url>
+   - GEMINI_API_KEY=<AI Studio se API key>
+   - OCR_PROVIDER=gemini, OCR_MODEL=gemini-2.5-flash
+   - OMNIHUB_WP_URL, OMNIHUB_WP_USERNAME, OMNIHUB_WP_APP_PASSWORD (WordPress -> Users -> Application Passwords)
+   - OMNIHUB_WP_DEFAULT_STATUS=draft (pehle draft rakhein, check karke publish)
+   - AUTOMATION_MODE=manual (sab theek chale to scheduled)
+5. Deploy. Health check: `https://<url>/health`
+
+## 3. VPS par (Docker)
+```
+docker build -t omnihub .
+docker run -d --name omnihub -p 3000:3000 --env-file .env \
+  -v omnihub-data:/app/data -v omnihub-docs:/app/documents omnihub
+```
+
+## 4. Sarkari sites block hon to
+Kai govt portals India ke bahar ke server ko block/timeout karte hain.
+Tab worker ko India region server (jaise AWS Mumbai / DigitalOcean Bangalore) par chalao:
+```
+docker build -f worker/Dockerfile.production -t omnihub-worker .
+docker run -d -p 8080:8080 --env-file worker/.env omnihub-worker
+```
+Aur main app me: RUNNER_MODE=REMOTE, OFFICIAL_ACQUISITION_WORKER_URL=https://<worker-url>,
+OFFICIAL_ACQUISITION_WORKER_TOKEN=<dono jagah same token>.
+
+## Local check
+```
+npm ci --legacy-peer-deps
+npm run lint && npm test && npm run build
+npm run dev
+```
