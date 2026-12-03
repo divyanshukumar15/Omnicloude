@@ -91,7 +91,7 @@ export const OFFICIAL_BOOTSTRAP_SOURCES: readonly OfficialSourceBootstrapDefinit
     jurisdiction: 'STATE',
     state: 'Bihar',
     type: 'PORTAL',
-    baseUrl: 'https://www.bpsc.bih.nic.in',
+    baseUrl: 'https://bpsc.bihar.gov.in',
     officialDomains: ['bpsc.bih.nic.in', 'bpsc.bihar.gov.in', 'onlinebpsc.bihar.gov.in'],
     adapterType: 'BpscSourceAdapter',
     isActive: 1,

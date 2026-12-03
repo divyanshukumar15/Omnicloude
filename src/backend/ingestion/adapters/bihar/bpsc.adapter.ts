@@ -4,6 +4,7 @@
  */
 
 import { BaseSourceAdapter } from '../base-adapter.ts';
+import { validateTargetUrl } from '../../../security/url-security.ts';
 import type { NormalizedNotice, DiscoveredDocumentLink } from '../../discovery/types.ts';
 import {
   extractAdvertisementNumber,
@@ -24,14 +25,167 @@ export class BpscSourceAdapter extends BaseSourceAdapter {
   readonly sourceId = 'IN-BIHAR-BPSC';
   readonly name = 'Bihar Public Service Commission (BPSC)';
   readonly jurisdiction = 'BIHAR' as const;
-  readonly baseUrl = 'https://bpsc.bih.nic.in';
-  override readonly adapterVersion = '1.3.0';
+  readonly baseUrl = 'https://bpsc.bihar.gov.in';
+  override readonly adapterVersion = '2.0.0';
+
+  /**
+   * BPSC moved to a WordPress portal (bpsc.bihar.gov.in) in 2026. The advertisement
+   * table is filled by a POST to admin-ajax.php (action=fetch_category_data). The
+   * query string of this URL is sent as the POST form body by fetchWithRetry below.
+   */
+  static readonly AJAX_LISTING_URL =
+    'https://bpsc.bihar.gov.in/wp-admin/admin-ajax.php?action=fetch_category_data&category=advertisement&subcategory=all&year=all&page=1&post_per_page=50&page_group=home';
 
   override getFallbackEndpoints(): string[] {
-    return [
-      'https://bpsc.bih.nic.in',
-      'https://bpsc.bih.nic.in/NoticeHeader.htm',
-    ];
+    return [BpscSourceAdapter.AJAX_LISTING_URL, 'https://bpsc.bihar.gov.in'];
+  }
+
+  override async fetchWithRetry(
+    targetUrl: string,
+    options: Parameters<BaseSourceAdapter['fetchWithRetry']>[1] = {}
+  ): ReturnType<BaseSourceAdapter['fetchWithRetry']> {
+    if (!targetUrl.includes('/wp-admin/admin-ajax.php')) {
+      return super.fetchWithRetry(targetUrl, options);
+    }
+    const u = new URL(targetUrl);
+    const endpoint = `${u.origin}${u.pathname}`;
+    await validateTargetUrl(endpoint, { allowHttp: false });
+    const body = new URLSearchParams();
+    u.searchParams.forEach((v, k) => body.append(k, v));
+    const timeoutMs = Math.min(Math.max(options?.timeoutMs ?? 20000, 5000), 30000);
+    const maxRetries = Math.min(options?.maxRetries ?? 2, 3);
+    const retryReasons: string[] = [];
+    let lastErr: Error | null = null;
+    const started = Date.now();
+    for (let attempt = 0; attempt <= maxRetries; attempt++) {
+      try {
+        const res = await fetch(endpoint, {
+          method: 'POST',
+          signal: AbortSignal.timeout(timeoutMs),
+          headers: {
+            'User-Agent':
+              'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36 OmniHub-GovJobs/1.1',
+            Accept: 'application/json, text/javascript, */*; q=0.01',
+            'Content-Type': 'application/x-www-form-urlencoded; charset=UTF-8',
+            'X-Requested-With': 'XMLHttpRequest',
+            Referer: 'https://bpsc.bihar.gov.in/advertisement/',
+          },
+          body: body.toString(),
+        });
+        const text = await res.text();
+        if (res.status >= 500 && attempt < maxRetries) {
+          retryReasons.push(`HTTP_${res.status}`);
+          continue;
+        }
+        return {
+          status: res.status,
+          text,
+          finalUrl: targetUrl,
+          attemptsUsed: attempt + 1,
+          retriesUsed: attempt,
+          retryReasons,
+          retryDiagnostics: [],
+          contentType: res.headers.get('content-type') || 'application/json',
+          redirectChain: [targetUrl],
+          responseBytes: Buffer.byteLength(text, 'utf8'),
+          responseTimeMs: Date.now() - started,
+          runnerUsed: 'LOCAL' as any,
+          executionOrigin: 'REAL_LIVE_LOCAL' as any,
+          workerId: null,
+          executionTimestamp: new Date().toISOString(),
+        };
+      } catch (err) {
+        lastErr = err as Error;
+        retryReasons.push(lastErr.message);
+      }
+    }
+    throw lastErr ?? new Error('BPSC ajax listing fetch failed');
+  }
+
+  /** Parses the admin-ajax JSON listing into notices. */
+  private parseAjaxListing(json: any, currentUrl: string) {
+    const posts: any[] = Array.isArray(json?.data?.posts) ? json.data.posts : [];
+    const notices: NormalizedNotice[] = [];
+    const strip = (h: string) =>
+      String(h || '').replace(/<[^>]+>/g, ' ').replace(/&#8216;|&#8217;/g, "'").replace(/&amp;/g, '&').replace(/\s+/g, ' ').trim();
+    let index = 1;
+    for (const p of posts) {
+      const f = p && typeof p.fields === 'object' && !Array.isArray(p.fields) ? p.fields : null;
+      if (!f) continue;
+      const advtRaw = strip(f.home_advertisement_no || '');
+      const subject = strip(f.home_subject_details || '');
+      const linksHtml = String(f.home_view_download || '');
+      const docLinks = this.extractDocumentLinks(linksHtml, currentUrl);
+      if (docLinks.length === 0) continue;
+      const linkLabels = strip(linksHtml);
+      const advtNo = this.extractBpscAdvtNumber(advtRaw) ?? (advtRaw.replace(/[()]/g, '').trim() || null);
+      const subjectClean = subject.replace(/^for\s+(the\s+)?(post|posts)\s+of\s+/i, '').replace(/^for\s+/i, '');
+      const title = `BPSC Recruitment ${advtRaw ? advtRaw.replace(/[()]/g, '').trim() + ' - ' : ''}${subjectClean}`.slice(0, 300);
+      const ctx = `${advtRaw} ${subject} ${linkLabels} ${p.subcategory || ''} ${p.category || ''}`;
+      const classification = this.classifyBpscNotice(title, ctx);
+      if (!classification.isRecruitmentRelated) continue;
+      // Put the actual Advertisement PDF first.
+      const anchorTitles: string[] = [];
+      linksHtml.replace(/<a[^>]*href="([^"]+)"[^>]*>([\s\S]*?)<\/a>/gi, (_m, href, inner) => {
+        anchorTitles.push(`${href}|||${strip(inner)}`);
+        return '';
+      });
+      const labelFor = (url: string) => {
+        const hit = anchorTitles.find((a) => a.startsWith(url + '|||') || url.endsWith(a.split('|||')[0].split('/').pop() || '#'));
+        return hit ? hit.split('|||')[1] : '';
+      };
+      const sorted = [...docLinks].sort((a, b) => {
+        const rank = (u: string) => {
+          const l = labelFor(u);
+          if (/^\s*(advertisement|विज्ञापन)/i.test(l)) return 0;
+          if (!l && /advertisement/i.test(u)) return 1;
+          return 2;
+        };
+        const la = rank(a.url);
+        const lb = rank(b.url);
+        return la - lb;
+      });
+      const categorizedDocs: DiscoveredDocumentLink[] = sorted.map((d, i) => ({
+        ...d,
+        title: labelFor(d.url) || d.title,
+        isPrimaryNotification: i === 0 && d.documentType === 'PDF',
+        documentCategory: classification.category === 'CORRIGENDUM' ? 'CORRIGENDUM' : 'RECRUITMENT_NOTIFICATION',
+        classificationReason: classification.reason,
+        classificationConfidence: classification.confidence,
+        sourceSpecificRule: classification.rule,
+      }));
+      const detailReq = this.deriveNoticeDetailRequirement(categorizedDocs, categorizedDocs[0].url);
+      const publishedDate = f.home_date ? String(f.home_date) : extractDateFromText(String(p.date || ''));
+      notices.push({
+        sourceId: this.sourceId,
+        externalId: `bpsc-${advtNo ? advtNo.replace(/[^0-9A-Za-z]+/g, '-') : `notice-${index}`}-${String(publishedDate || '').replace(/-/g, '')}`,
+        title,
+        advertisementNumber: advtNo,
+        category: classification.category,
+        isRecruitmentRelated: true,
+        recruitmentType: classification.recruitmentType,
+        publishedDate,
+        closingDate: null,
+        rawNoticeUrl: categorizedDocs[0].url,
+        detailUrl: detailReq.detailUrl,
+        detailRequired: detailReq.detailRequired,
+        detailResolved: detailReq.detailResolved,
+        documentFlow: detailReq.documentFlow,
+        documents: categorizedDocs,
+        classificationReason: classification.reason,
+        confidence: classification.confidence,
+        classificationConfidence: classification.confidence,
+        sourceSpecificRule: classification.rule,
+        metadata: { advtNo, rawRowText: ctx.slice(0, 1000), bpscRule: classification.rule, subcategory: p.subcategory || null, listing: 'ajax' },
+      });
+      index++;
+    }
+    return {
+      notices,
+      structureIntact: json?.success === true && Array.isArray(json?.data?.posts),
+      detailRequired: false,
+      documentFlow: 'LISTING_TO_DOCUMENT' as const,
+    };
   }
 
   /**
@@ -211,6 +365,15 @@ export class BpscSourceAdapter extends BaseSourceAdapter {
       };
     }
 
+    const trimmed = htmlContent.trim();
+    if (trimmed.startsWith('{')) {
+      try {
+        return this.parseAjaxListing(JSON.parse(trimmed), currentUrl);
+      } catch {
+        return { notices: [], structureIntact: false, detailRequired: false, documentFlow: 'LISTING_TO_DOCUMENT' };
+      }
+    }
+
     const lower = htmlContent.toLowerCase();
     if (
       lower.includes('<app-root') &&
@@ -243,12 +406,12 @@ export class BpscSourceAdapter extends BaseSourceAdapter {
     }
 
     const notices: NormalizedNotice[] = [];
-    const rowRegex = /<tr[^>]*>([\s\S]*?)<\/tr>/gi;
+    const rowRegex = /<tr[^>]*>([\s\S]*?)<\/tr>|<li[^>]*>\s*(<a[^>]+\.pdf[\s\S]*?)<\/li>/gi;
     let rowMatch: RegExpExecArray | null;
     let index = 1;
 
     while ((rowMatch = rowRegex.exec(htmlContent)) !== null) {
-      const rowHtml = rowMatch[1];
+      const rowHtml = rowMatch[1] ?? rowMatch[2] ?? '';
       if (rowHtml.includes('<th')) continue;
 
       const docLinks = this.extractDocumentLinks(rowHtml, currentUrl);
