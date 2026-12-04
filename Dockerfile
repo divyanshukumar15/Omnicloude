@@ -1,31 +1,25 @@
-# syntax=docker/dockerfile:1
-# OmniHub GovJobs Automation AI - control app (API + scheduler + UI).
-# The official-source acquisition worker has its own image: worker/Dockerfile.production
-
-FROM node:22-slim AS build
+# Control app (API + UI + scheduler)
+FROM node:22-slim AS builder
 WORKDIR /app
 COPY package.json package-lock.json ./
-RUN npm ci
+RUN npm ci --legacy-peer-deps
 COPY . .
 RUN npm run build
 
 FROM node:22-slim AS runtime
-ENV NODE_ENV=production \
-    PORT=3000 \
-    HOST=0.0.0.0 \
-    DATABASE_PATH=/app/data/govjobs.db \
-    DOCUMENT_STORAGE_DIR=/app/documents \
-    BACKUP_DIR=/app/backups
 WORKDIR /app
-COPY package.json package-lock.json ./
-RUN npm ci --omit=dev && npm cache clean --force
-COPY --from=build /app/dist ./dist
-COPY tsconfig.json server.ts ./
-COPY src ./src
-RUN mkdir -p /app/data /app/documents /app/backups && chown -R node:node /app
+# Local OCR stack: poppler (page render), ImageMagick (cleanup), Tesseract with tessdata_best hin+eng
+RUN apt-get update && apt-get install -y --no-install-recommends \
+      tesseract-ocr poppler-utils imagemagick ca-certificates curl \
+ && TD=$(dirname $(find /usr/share/tesseract-ocr -name eng.traineddata | head -1)) \
+ && for l in hin eng; do curl -fsSL -o $TD/$l.traineddata https://github.com/tesseract-ocr/tessdata_best/raw/main/$l.traineddata; done \
+ && apt-get purge -y curl && apt-get autoremove -y && rm -rf /var/lib/apt/lists/*
+ENV NODE_ENV=production HOST=0.0.0.0 PORT=3000 \
+    DATABASE_PATH=/var/lib/omnihub/govjobs.db \
+    DOCUMENT_STORAGE_DIR=/var/lib/omnihub/documents
+COPY --from=builder /app /app
+RUN mkdir -p /var/lib/omnihub/documents && chown -R node:node /var/lib/omnihub /app
 USER node
-VOLUME ["/app/data", "/app/documents", "/app/backups"]
 EXPOSE 3000
-HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 \
-  CMD node -e "fetch('http://127.0.0.1:'+(process.env.PORT||3000)+'/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
+HEALTHCHECK --interval=30s --timeout=5s --start-period=30s CMD node -e "fetch('http://127.0.0.1:'+(process.env.PORT||3000)+'/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
 CMD ["node", "server.ts"]

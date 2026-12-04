@@ -8,6 +8,7 @@ import { PDFParse } from 'pdf-parse';
 import type { OCRProvider, OcrStatus, OcrPageResult } from './types.ts';
 import { GeminiOCRProvider } from './providers/gemini-ocr-provider.ts';
 import { UnconfiguredOCRProvider } from './providers/unconfigured-ocr-provider.ts';
+import { HybridOCRProvider } from './providers/hybrid-ocr-provider.ts';
 import { OcrQualityValidator } from './ocr-quality-validator.ts';
 import { OcrChecksumCache } from './ocr-cache.ts';
 import type {
@@ -48,8 +49,13 @@ export class OcrOrchestrator {
     if (options.provider) {
       this.provider = options.provider;
     } else {
+      const engine = (process.env.OCR_ENGINE || 'gemini').toLowerCase();
       const gemini = new GeminiOCRProvider();
-      this.provider = gemini.isAvailable() ? gemini : new UnconfiguredOCRProvider();
+      if (engine === 'hybrid' || engine === 'tesseract') {
+        this.provider = new HybridOCRProvider({ gemini });
+      } else {
+        this.provider = gemini.isAvailable() ? gemini : new UnconfiguredOCRProvider();
+      }
     }
 
     this.scannedThresholdChars = options.scannedThresholdCharsPerPage ?? 40;
@@ -437,7 +443,11 @@ export class OcrOrchestrator {
         page.isScanned = true;
 
         successfulPageSet.add(pNum);
-        if (cachedPage.status === 'OCR_LOW_QUALITY') {
+        // Re-validate cached text with the current validator (older validator versions
+        // misflagged Devanagari matras and aligned spacing as garbage).
+        const recheck = OcrQualityValidator.validatePage({ text: preservedCachedText });
+        page.qualityScore = recheck.qualityScore;
+        if (recheck.status === 'OCR_LOW_QUALITY') {
           hasLowQualityPage = true;
         }
         return;

@@ -166,9 +166,16 @@ Rules:
       controller.signal.addEventListener('abort', onInternalAbort, { once: true });
 
       try {
+        const fallbackModel = process.env.OCR_FALLBACK_MODEL || '';
+        const useFallback =
+          attempt > 0 && !!fallbackModel && !!lastError && /503|unavailable|overload|high demand|429|quota|garbled/i.test(lastError.message || '');
+        const modelForAttempt = useFallback ? fallbackModel : this.modelVersion;
         const response = await Promise.race([
           this.ai.models.generateContent({
-            model: this.modelVersion,
+            model: modelForAttempt,
+            ...(/^gemini-3/.test(modelForAttempt) && !/lite/.test(modelForAttempt)
+              ? { config: { thinkingConfig: { thinkingLevel: 'minimal' as any } } }
+              : {}),
             contents: [
               {
                 inlineData: {
@@ -185,6 +192,15 @@ Rules:
         ]);
 
         const rawText = response.text || '';
+        // Some lite models occasionally return placeholder markers instead of the page text.
+        const looksGarbled =
+          rawText.trim().length < 200 && /==\s*(start|end) of|screenshot for page|start of pdf/i.test(rawText);
+        if (looksGarbled && attempt < this.maxRetries) {
+          lastError = new Error(`garbled OCR output on page ${pageNumber}`);
+          attempt++;
+          logger.warn(`OCR garbled output on page ${pageNumber}, retrying (attempt ${attempt}/${this.maxRetries})`, { documentId, pageNumber });
+          continue;
+        }
         const preservedText = preserveDocumentLayoutText(rawText);
         const durationMs = Date.now() - startTime;
         const detectedLang = this.detectLanguage(preservedText);

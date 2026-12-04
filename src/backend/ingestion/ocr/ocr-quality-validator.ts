@@ -63,18 +63,18 @@ export class OcrQualityValidator {
     }
 
     // 2. Useful character analysis: Latin letters, Devanagari script, digits, standard punctuation, and spaces
-    const validMatches = trimmed.match(/[\p{L}\p{N}\s,.\-—–:;()\/\\"'%&₹@#]/gu) || [];
+    const validMatches = trimmed.match(/[\p{L}\p{M}\p{N}\s,.\-—–:;()\/\\"'%&₹@#|*_\[\]+=?!।॥<>{}~`^$·•°’‘“”…]/gu) || [];
     const validCharCount = validMatches.length;
     const validRatio = charCount > 0 ? validCharCount / charCount : 0;
     const garbageRatio = 1.0 - validRatio;
 
     // 3. Symbol ratio: non-alphanumeric, non-Devanagari symbols
-    const lettersAndDigitsAndDevanagari = trimmed.match(/[\p{L}\p{N}\s]/gu) || [];
+    const lettersAndDigitsAndDevanagari = trimmed.match(/[\p{L}\p{M}\p{N}\s|]/gu) || [];
     const symbolCount = charCount - lettersAndDigitsAndDevanagari.length;
     const symbolRatio = charCount > 0 ? symbolCount / charCount : 0;
 
     // 4. Repeated garbage characters (e.g. aaaaaaa, %%%%%%%%%, .........)
-    const repeatedCharRegex = /(.)\1{5,}/;
+    const repeatedCharRegex = /([^\s.\-_=|*·…—–])\1{7,}/u;
     const hasRepeatedChars = repeatedCharRegex.test(trimmed);
 
     // 5. Repetitive token loops (e.g. "notice notice notice notice")

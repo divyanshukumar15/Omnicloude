@@ -46,3 +46,8 @@ npm ci --legacy-peer-deps
 npm run lint && npm test && npm run build
 npm run dev
 ```
+
+## OCR engine (hybrid)
+- `OCR_ENGINE=hybrid`: page text layer first, then local Tesseract (tessdata_best hin+eng), then Gemini for low-confidence pages.
+- Optional tuning: `OCR_TESS_MIN_CONF` (80), `OCR_TESS_MIN_NUMERIC_CONF` (70), `OCR_TESS_DPI` (300), `OCR_TESS_CONCURRENCY`, `OCR_TESS_ACCEPT_ON_FALLBACK_FAILURE` (true).
+- Gemini: `OCR_MODEL`, `OCR_FALLBACK_MODEL`, `OCR_TIMEOUT_MS`, `MAX_OCR_TIME`.
