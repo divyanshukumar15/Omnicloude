@@ -14,6 +14,7 @@ import { execFile } from 'node:child_process';
 import type { OCRProvider, OcrPageResult, OcrDocumentResult, OcrStatus } from '../types.ts';
 import { OcrQualityValidator } from '../ocr-quality-validator.ts';
 import { GeminiOCRProvider } from './gemini-ocr-provider.ts';
+import { configuredVisionBackends, isCoolingDown, markCooldown, renderPageJpeg, visionOcr, underDailyCap, countUse, numericAgreement, addToReview } from './vision-chat-ocr.ts';
 import { IngestionError } from '../../types.ts';
 import { logger } from '../../../config/logger.ts';
 import { preserveDocumentLayoutText } from '../../extraction/text-structure.ts';
@@ -227,7 +228,7 @@ export class HybridOCRProvider implements OCRProvider {
     const documentId = options?.documentId || crypto.randomUUID();
     const checksum = options?.checksum || crypto.createHash('sha256').update(documentBuffer).digest('hex');
     const totalBudget = options?.timeoutMs ?? 150000;
-    const tessBudget = Math.min(Number(process.env.OCR_TESS_TIMEOUT_MS || 90000), Math.floor(totalBudget * 0.6));
+    const tessBudget = Math.min(Number(process.env.OCR_TESS_TIMEOUT_MS || 50000), Math.floor(totalBudget * 0.35));
 
     let tess: TessRun | null = null;
     try {
@@ -246,42 +247,115 @@ export class HybridOCRProvider implements OCRProvider {
       }
     }
 
-    if (this.gemini.isAvailable()) {
+    let lastErr: Error | null = null;
+    if (this.gemini.isAvailable() && !isCoolingDown('gemini') && underDailyCap('gemini')) {
       try {
-        const remaining = Math.max(5000, totalBudget - (Date.now() - started));
+        countUse('gemini');
+        // Leave ~30s of the page budget for the Groq/Z.ai fallback.
+        const remaining = Math.max(15000, Math.min(70000, totalBudget - (Date.now() - started) - 30000));
         const g = await this.gemini.extractPage(pageNumber, documentBuffer, { ...options, documentId, checksum, timeoutMs: remaining });
         g.quality_notes = [`engine=gemini (tesseract meanConf=${tess ? tess.meanConf.toFixed(1) : 'n/a'})`, g.quality_notes]
           .filter(Boolean)
           .join('; ');
         g.provider = this.providerName;
         g.model_version = this.modelVersion;
-        return g;
-      } catch (err) {
-        // Gemini unavailable (quota/503): keep the Tesseract text so the document still moves.
-        // The publishing gate blocks incomplete fields, and posts are created as drafts only.
-        if (tess && tess.text.trim() && process.env.OCR_TESS_ACCEPT_ON_FALLBACK_FAILURE !== 'false') {
-          const res = this.toResult(documentId, pageNumber, tess.text, started, tess);
-          res.quality_notes = `UNVERIFIED_TESSERACT (gemini unavailable: ${(err as Error).message.slice(0, 80)}); ${res.quality_notes}`;
-          logger.warn('Gemini fallback unavailable; using unverified Tesseract text', { documentId, pageNumber, tessMeanConf: tess.meanConf });
-          return res;
+        if (g.status === 'OCR_FAILED' || !g.text.trim()) {
+          // Empty/unusable answer: do not keep it, try the next backend instead.
+          lastErr = new Error(`gemini output unusable: ${(g.quality_notes || '').slice(0, 80)}`);
+          logger.warn('Gemini returned unusable OCR text; trying fallbacks', { documentId, pageNumber });
+        } else {
+          this.crossCheck(g, tess, 'gemini', documentId, pageNumber);
+          return g;
         }
-        logger.warn('Gemini fallback failed for low-confidence Tesseract page', {
-          documentId,
-          pageNumber,
-          tessMeanConf: tess?.meanConf,
-          tessLowNumeric: tess ? `${tess.lowConfNumericTokens}/${tess.numericTokens}` : undefined,
-          error: (err as Error).message,
-        });
-        throw err;
+      } catch (err) {
+        if (options?.signal?.aborted) throw err;
+        lastErr = err as Error;
+        if (/429|quota|rate\s*limit|RESOURCE_EXHAUSTED/i.test(lastErr.message)) {
+          markCooldown('gemini', Number(process.env.OCR_GEMINI_COOLDOWN_MS || 60 * 60 * 1000));
+        } else if (/503|unavailable|overload|high demand/i.test(lastErr.message)) {
+          markCooldown('gemini', 10 * 60 * 1000);
+        }
+        logger.warn('Gemini OCR failed; trying free vision fallbacks', { documentId, pageNumber, error: lastErr.message.slice(0, 160) });
       }
     }
 
-    if (tess && tess.text.trim()) {
+    // Free fallbacks (Groq, Z.ai): whichever is not rate-limited right now.
+    for (const b of configuredVisionBackends()) {
+      if (isCoolingDown(b.name) || !underDailyCap(b.name)) continue;
+      try {
+        const pdf = this.ensurePdf(documentBuffer, checksum);
+        const img = await renderPageJpeg(pdf, pageNumber);
+        const remaining = Math.max(15000, totalBudget - (Date.now() - started) - 3000);
+        countUse(b.name);
+        const text = await visionOcr(b, img, Math.min(remaining, 120000), options?.signal);
+        const preserved = preserveDocumentLayoutText(text);
+        const r: OcrPageResult = {
+          document_id: documentId,
+          page_number: pageNumber,
+          text: preserved,
+          language: this.gemini.detectLanguage(preserved),
+          model_confidence: null,
+          confidence: null,
+          quality_score: 0,
+          confidence_source: 'NOT_PROVIDED',
+          provider: this.providerName,
+          model_version: `${this.modelVersion}+${b.name}:${b.model}`,
+          processing_time_ms: Date.now() - started,
+          status: 'OCR_SUCCESS',
+          char_count: preserved.length,
+          word_count: preserved.split(/\s+/).filter(Boolean).length,
+          retry_count: 0,
+          ocr_result_id: crypto.randomUUID(),
+          timestamp: new Date().toISOString(),
+        };
+        const q = OcrQualityValidator.validatePage(r);
+        r.status = q.status;
+        r.quality_score = q.qualityScore;
+        r.quality_notes = [`engine=${b.name}:${b.model} (tesseract meanConf=${tess ? tess.meanConf.toFixed(1) : 'n/a'})`, ...q.issues].join('; ');
+        logger.info('Vision fallback OCR page', { documentId, pageNumber, backend: b.name, status: r.status });
+        if (r.status !== 'OCR_FAILED') {
+          this.crossCheck(r, tess, b.name, documentId, pageNumber);
+          return r;
+        }
+        lastErr = new Error(`${b.name} output failed validation`);
+      } catch (err) {
+        if (options?.signal?.aborted) throw err;
+        lastErr = err as Error;
+        logger.warn('Vision fallback failed', { documentId, pageNumber, backend: b.name, error: lastErr.message.slice(0, 160) });
+      }
+    }
+
+    // Everything remote unavailable: keep the Tesseract text so the document still moves.
+    // The publishing gate blocks incomplete fields, and posts are created as drafts only.
+    if (tess && tess.text.trim() && process.env.OCR_TESS_ACCEPT_ON_FALLBACK_FAILURE !== 'false') {
       const res = this.toResult(documentId, pageNumber, tess.text, started, tess);
-      if (res.status === 'OCR_SUCCESS') res.status = 'OCR_LOW_QUALITY';
+      res.quality_notes = `UNVERIFIED_TESSERACT (remote OCR unavailable: ${(lastErr?.message || 'none configured').slice(0, 80)}); ${res.quality_notes}`;
+      if (res.status === 'OCR_SUCCESS' && !lastErr) res.status = 'OCR_LOW_QUALITY';
+      addToReview({ documentId, pageNumber, reason: 'UNVERIFIED_TESSERACT', tessMeanConf: Math.round(tess.meanConf) });
+      logger.warn('Remote OCR unavailable; using unverified Tesseract text', { documentId, pageNumber, tessMeanConf: tess.meanConf });
       return res;
     }
+    if (lastErr) throw lastErr;
     throw new IngestionError('Hybrid OCR produced no text', 'OCR_FAILED', { documentId, pageNumber });
+  }
+
+  /** AI and Tesseract must agree on numbers/dates; disagreement goes to the review list. */
+  private crossCheck(r: OcrPageResult, tess: TessRun | null, backend: string, documentId: string, pageNumber: number): void {
+    const minConf = Number(process.env.OCR_CROSSCHECK_MIN_TESS_CONF || 55);
+    if (!tess || tess.meanConf < minConf || !tess.text.trim()) {
+      r.quality_notes = [r.quality_notes, 'crosscheck=skipped (tesseract too weak)'].filter(Boolean).join('; ');
+      return;
+    }
+    const a = numericAgreement(r.text, tess.text);
+    const need = Number(process.env.OCR_CROSSCHECK_MIN_AGREEMENT || 0.7);
+    const note = `crosscheck=${(a.ratio * 100).toFixed(0)}% of ${a.total} numbers`;
+    if (a.total >= 3 && a.ratio < need) {
+      r.quality_notes = [r.quality_notes, `NUMBER_MISMATCH_REVIEW ${note}`].filter(Boolean).join('; ');
+      addToReview({ documentId, pageNumber, reason: 'NUMBER_MISMATCH', backend, agreement: Number(a.ratio.toFixed(2)), missing: a.missing });
+      logger.warn('OCR cross-check mismatch; page sent to review', { documentId, pageNumber, backend, agreement: a.ratio });
+    } else {
+      r.quality_notes = [r.quality_notes, note].filter(Boolean).join('; ');
+    }
   }
 
   async extractDocument(

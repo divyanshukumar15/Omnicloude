@@ -51,3 +51,13 @@ npm run dev
 - `OCR_ENGINE=hybrid`: page text layer first, then local Tesseract (tessdata_best hin+eng), then Gemini for low-confidence pages.
 - Optional tuning: `OCR_TESS_MIN_CONF` (80), `OCR_TESS_MIN_NUMERIC_CONF` (70), `OCR_TESS_DPI` (300), `OCR_TESS_CONCURRENCY`, `OCR_TESS_ACCEPT_ON_FALLBACK_FAILURE` (true).
 - Gemini: `OCR_MODEL`, `OCR_FALLBACK_MODEL`, `OCR_TIMEOUT_MS`, `MAX_OCR_TIME`.
+
+## Free OCR fallbacks (low-risk loop)
+
+Order per page: PDF text layer → Tesseract → Gemini → Groq (`qwen/qwen3.8-27b`) → Z.ai (`glm-4.6v-flash`) → unverified Tesseract.
+
+- `GROQ_API_KEY`, `ZAI_API_KEY`: optional; a backend without a key is skipped.
+- A backend that returns 429/quota goes on cooldown and the next one takes over.
+- Daily caps (persisted in `/app/data/ocr-daily-usage.json`, reset at midnight IST): `OCR_DAILY_CAP_GEMINI` (200), `OCR_DAILY_CAP_GROQ` (60), `OCR_DAILY_CAP_ZAI` (100).
+- Cross-check: numbers/dates in the AI text must match Tesseract (`OCR_CROSSCHECK_MIN_AGREEMENT`, default 0.7). Mismatches and unverified Tesseract pages are logged to `/app/data/ocr-review.jsonl` for manual review. Posts stay drafts.
+- `OCR_MAX_RETRIES=0` is recommended so a slow Gemini call leaves time for the fallbacks.
