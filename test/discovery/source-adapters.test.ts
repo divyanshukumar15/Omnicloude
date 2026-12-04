@@ -657,8 +657,8 @@ Official Website: https://upsc.gov.in
       const upsc = sourceRegistry.get('IN-CENTRAL-UPSC')!;
       assert.deepEqual(upsc.getFallbackEndpoints(), [
         'https://www.upsc.gov.in',
-        'https://www.upsc.gov.in/examinations/active-exams',
-        'https://www.upsc.gov.in/recruitment/recruitment-advertisement',
+        'https://www.upsc.gov.in/active-examinations/',
+        'https://www.upsc.gov.in/advertisements/',
       ]);
 
       const bpsc = sourceRegistry.get('IN-BIHAR-BPSC')!;

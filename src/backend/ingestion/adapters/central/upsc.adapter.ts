@@ -20,6 +20,35 @@ export interface UpscNoticeClassificationResult {
   confidence: number;
 }
 
+/**
+ * The 2026 UPSC site (Next.js) renders documents as <button title="X.pdf"> and keeps the real
+ * /uploads/YYYY/MM/X.pdf URLs only in its inline data. Turn those into normal anchors, and add
+ * anchors for any upload PDFs that have no button (detail pages).
+ */
+export function inlineUpscNextPdfLinks(html: string): string {
+  if (!html || !/uploads\/\d{4}\/\d{2}\/[^"'\\\s<>]+\.pdf/i.test(html)) return html;
+  const byName = new Map<string, string>();
+  const re = /(?:https?:\/\/(?:www\.)?upsc\.gov\.in)?\/?(uploads\/\d{4}\/\d{2}\/([^"'\\\s<>]+\.pdf))/gi;
+  let m: RegExpExecArray | null;
+  while ((m = re.exec(html)) !== null) {
+    const name = decodeURIComponent(m[2]).toLowerCase();
+    if (!byName.has(name)) byName.set(name, `https://www.upsc.gov.in/${m[1]}`);
+  }
+  const used = new Set<string>();
+  let out = html.replace(/<button([^>]*?)title=["']([^"']+\.pdf)["']([^>]*)>([\s\S]*?)<\/button>/gi, (all, _a, file) => {
+    const url = byName.get(String(file).toLowerCase());
+    if (!url) return all;
+    used.add(url);
+    return `<a href="${url}" title="${file}">${file}</a>`;
+  });
+  const extra = [...byName.values()].filter((u) => !used.has(u) && !out.includes(`href="${u}"`));
+  if (extra.length) {
+    const anchors = extra.map((u) => `<a href="${u}">${u.split('/').pop()}</a>`).join(' ');
+    out = out.includes('</body>') ? out.replace('</body>', `<div class="upsc-next-docs">${anchors}</div></body>`) : `${out}<div class="upsc-next-docs">${anchors}</div>`;
+  }
+  return out;
+}
+
 export class UpscSourceAdapter extends BaseSourceAdapter {
   readonly sourceId = 'IN-CENTRAL-UPSC';
   readonly name = 'Union Public Service Commission (UPSC)';
@@ -31,14 +60,18 @@ export class UpscSourceAdapter extends BaseSourceAdapter {
   override getFallbackEndpoints(): string[] {
     return [
       'https://www.upsc.gov.in',
-      'https://www.upsc.gov.in/examinations/active-exams',
-      'https://www.upsc.gov.in/recruitment/recruitment-advertisement',
+      'https://www.upsc.gov.in/active-examinations/',
+      'https://www.upsc.gov.in/advertisements/',
     ];
   }
 
   /**
    * UPSC Drupal views pagination: 0-indexed ?page=N.
    */
+  override extractDocumentLinks(htmlOrContent: string, pageUrl: string): DiscoveredDocumentLink[] {
+    return super.extractDocumentLinks(inlineUpscNextPdfLinks(htmlOrContent), pageUrl);
+  }
+
   override getPageUrl(pageNumber: number, baseUrl: string): string | null {
     if (pageNumber <= 1) return baseUrl;
     try {
@@ -194,7 +227,7 @@ export class UpscSourceAdapter extends BaseSourceAdapter {
    */
   extractUpscAdvtNumber(text: string): string | null {
     const upscPatterns = [
-      /(?:Advt\.?\s*No\.?|Advertisement\s*No\.?)\s*([0-9]{1,3}\s*[-/]\s*[0-9]{4}(?:-[A-Za-z0-9]+)?)/i,
+      /(?:Advt\.?\s*No\.?|Advertisement\s*No\.?)\s*[-:]?\s*([0-9]{1,3}\s*[-/]\s*[0-9]{4}(?:-[A-Za-z0-9]+)?)/i,
       /(?:Exam\s*Notice\s*No\.?)\s*([0-9]{1,3}\s*[-/]\s*[0-9]{4}(?:-[A-Za-z0-9]+)?)/i,
       /([0-9]{1,3}\/[0-9]{4}(?:-[A-Za-z0-9]+)?)/i,
     ];
@@ -223,6 +256,7 @@ export class UpscSourceAdapter extends BaseSourceAdapter {
       };
     }
 
+    htmlContent = inlineUpscNextPdfLinks(htmlContent);
     const lower = htmlContent.toLowerCase();
     // Reject empty SPA shell without real content
     if (
@@ -265,7 +299,10 @@ export class UpscSourceAdapter extends BaseSourceAdapter {
       const rowHtml = rowMatch[1];
       if (rowHtml.includes('<th')) continue;
 
-      const docLinks = this.extractDocumentLinks(rowHtml, currentUrl);
+      const docLinks = this.extractDocumentLinks(rowHtml, currentUrl).filter(
+        // Drop the generic ORA "Apply Now" portal link; it is not a notice document.
+        (d) => !/^https?:\/\/upsconline\.(nic|gov)\.in\/?$/i.test(d.url),
+      );
       if (docLinks.length === 0) continue;
 
       const rowText = rowHtml.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
