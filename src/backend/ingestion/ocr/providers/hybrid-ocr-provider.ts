@@ -148,7 +148,9 @@ export class HybridOCRProvider implements OCRProvider {
       const once = async (psm: number): Promise<TessRun> => {
         const out = `${base}-psm${psm}`;
         await run('tesseract', [clean, out, '-l', this.tessLang, '--oem', '1', '--psm', String(psm), '--dpi', String(this.dpi),
-          '-c', 'preserve_interword_spaces=1', 'txt', 'tsv'], left(), signal);
+          '-c', 'preserve_interword_spaces=1',
+          // Stock hin.traineddata blacklists the digit 1, which breaks dates and numbers.
+          '-c', `tessedit_char_blacklist=${process.env.OCR_TESS_BLACKLIST ?? ''}`, 'txt', 'tsv'], left(), signal);
         const text = fs.readFileSync(`${out}.txt`, 'utf8');
         const stats = this.parseTsv(fs.readFileSync(`${out}.tsv`, 'utf8'));
         return { text, psm, ...stats };
