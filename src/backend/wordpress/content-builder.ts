@@ -283,6 +283,8 @@ export function buildWordPressJobContent(input: WordPressBuildContentInput): For
     `      <tr><th>Application Start Date</th><td>${escapeHtml(startDate)}</td></tr>`,
     `      <tr><th>Application Last Date</th><td>${escapeHtml(lastDate)}</td></tr>`,
     `      <tr><th>Examination Date</th><td>${escapeHtml(examDate)}</td></tr>`,
+    ...(fields.admit_card_date?.value ? [`      <tr><th>Admit Card</th><td>${escapeHtml(isoToIndian(String(fields.admit_card_date.value)))}</td></tr>`] : []),
+    ...(fields.correction_last_date?.value ? [`      <tr><th>Correction Last Date</th><td>${escapeHtml(isoToIndian(String(fields.correction_last_date.value)))}</td></tr>`] : []),
     `    </tbody>`,
     `  </table>`,
     `  <h2>Eligibility Criteria &amp; Age Limit</h2>`,
@@ -291,6 +293,8 @@ export function buildWordPressJobContent(input: WordPressBuildContentInput): For
     ...(experience ? [`    <li><strong>Experience:</strong> ${escapeHtml(experience)}</li>`] : []),
     `    <li><strong>Age Limit:</strong> ${escapeHtml(ageLimitText)}</li>`,
     `    <li><strong>Application Fee:</strong> ${escapeHtml(applicationFee)}</li>`,
+    ...(fields.exam_pattern?.value ? [`    <li><strong>Exam Pattern:</strong> ${escapeHtml(String(fields.exam_pattern.value))}</li>`] : []),
+    ...(fields.negative_marking?.value ? [`    <li><strong>Negative Marking:</strong> ${escapeHtml(String(fields.negative_marking.value))}</li>`] : []),
     `  </ul>`
   );
 
@@ -332,6 +336,7 @@ export function buildWordPressJobContent(input: WordPressBuildContentInput): For
   if (hasQual) faq.push([`Yogyata (qualification) kya chahiye?`, qualification]);
   if (selectionProcessList.length) faq.push([`Selection kaise hoga?`, selectionProcessList.join(', ')]);
   if (fields.exam_date?.value) faq.push([`Exam kab hai?`, `Exam ${examDate} ko hai.`]);
+  if (applicationFee !== 'As per Official Notification') faq.push([`Application fee kitni hai?`, applicationFee]);
   if (officialSite) faq.push([`Official website kya hai?`, officialSite]);
   if (faq.length >= 2) {
     htmlSections.push(`  <h2>FAQ</h2>`, ...faq.map(([q, a]) => `  <p><strong>Q. ${escapeHtml(q)}</strong><br>Ans. ${escapeHtml(a)}</p>`));

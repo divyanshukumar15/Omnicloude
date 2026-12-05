@@ -33,10 +33,11 @@ const TEXT_FIELDS = [
   'exam_pattern',
   'negative_marking',
 ] as const;
-const DATE_FIELDS = ['application_start_date', 'application_last_date', 'exam_date', 'correction_last_date'] as const;
+const DATE_FIELDS = ['application_start_date', 'application_last_date', 'exam_date', 'correction_last_date', 'admit_card_date'] as const;
+const OBJECT_FIELDS = ['application_fee', 'category_wise_vacancies'] as const;
 const NUMBER_FIELDS = ['total_vacancies', 'age_min', 'age_max'] as const;
 const LIST_FIELDS = ['post_names', 'selection_process'] as const;
-const ALL = [...TEXT_FIELDS, ...DATE_FIELDS, ...NUMBER_FIELDS, ...LIST_FIELDS, 'official_application_url'] as const;
+const ALL = [...TEXT_FIELDS, ...DATE_FIELDS, ...NUMBER_FIELDS, ...LIST_FIELDS, ...OBJECT_FIELDS, 'official_application_url'] as const;
 
 const PROMPT = `You read an Indian government recruitment notification (OCR text, Hindi and/or English, pages marked "=== PAGE n ===").
 Return ONE JSON object. Keys (include only those you can find):
@@ -50,6 +51,9 @@ Rules:
 - total_vacancies, age_min, age_max: integers; the quote must contain the number.
 - post_names, selection_process: arrays of short strings, quote = the line listing them.
 - official_application_url: an http(s) URL printed in the text.
+- application_fee: value = {"unreserved":n,"obc":n,"ews":n,"sc":n,"st":n,"female":n,"pwd":n} in rupees (only categories printed; 0 if exempt); quote = one line of the fee text.
+- category_wise_vacancies: value = {"ur":n,"obc":n,"ews":n,"sc":n,"st":n,"female":n,"pwd":n,"esm":n} (only printed ones, totals across posts); quote = one line of that table.
+- exam_pattern, negative_marking, salary_pay_level, educational_qualification: quote the exact printed line.
 - If something is not in the text, leave the key out. Do not guess.
 Return JSON only.`;
 
@@ -253,6 +257,25 @@ export async function fillMissingFieldsWithAi(
       const arr = (Array.isArray(value) ? value : [value]).map((v) => String(v).trim()).filter(Boolean).slice(0, 30);
       if (!arr.length) continue;
       value = arr;
+    } else if ((OBJECT_FIELDS as readonly string[]).includes(key)) {
+      // Every number must be printed on the cited page; otherwise reject the whole object.
+      if (!value || typeof value !== 'object' || Array.isArray(value)) continue;
+      const pageText = asciiDigits(([...pages].find((pg) => pg.pageNumber === loc.page)?.extractedText) || loc.snippet);
+      const printed = new Set((pageText.match(/\d+/g) || []).map(Number));
+      const out: Record<string, number> = {};
+      let bad = false;
+      for (const [k2, v2] of Object.entries(value as Record<string, unknown>)) {
+        const n = Number(asciiDigits(String(v2)).replace(/[^\d]/g, ''));
+        if (!Number.isFinite(n)) continue;
+        if (n > 0 && !printed.has(n)) { bad = true; break; }
+        out[k2.toLowerCase()] = n;
+      }
+      if (bad || Object.keys(out).length === 0) {
+        rejected.push(`${key}:numbers`);
+        continue;
+      }
+      if (key === 'application_fee') (out as any).rawSnippet = loc.snippet.replace(/\s+/g, ' ').trim();
+      value = out;
     } else if (key === 'official_application_url') {
       const url = String(value).trim();
       if (!EvidenceValidator.isValidHttpUrl(url) || !loc.snippet.toLowerCase().includes(url.toLowerCase().replace(/\/$/, ''))) {
