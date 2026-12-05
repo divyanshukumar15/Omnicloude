@@ -4,8 +4,17 @@
  */
 
 import { BaseSourceAdapter } from '../base-adapter.ts';
-import { validateTargetUrl } from '../../../security/url-security.ts';
-import type { NormalizedNotice, DiscoveredDocumentLink } from '../../discovery/types.ts';
+import { validateTargetUrl, SecurityViolationError } from '../../../security/url-security.ts';
+import { classifyNetworkOrHttpError } from '../../discovery/network-error-classifier.ts';
+import { configureGlobalFetchDispatcher, resolveConnectionTimeoutMs } from '../../discovery/http-dispatcher.ts';
+import { isOfficialDomain } from '../../discovery/official-domains.ts';
+import { IngestionError } from '../../types.ts';
+import type {
+  NormalizedNotice,
+  DiscoveredDocumentLink,
+  RetryDiagnosticEntry,
+  StructuredFetchDiagnostic,
+} from '../../discovery/types.ts';
 import {
   extractAdvertisementNumber,
   extractDateFromText,
@@ -47,59 +56,295 @@ export class BpscSourceAdapter extends BaseSourceAdapter {
     if (!targetUrl.includes('/wp-admin/admin-ajax.php')) {
       return super.fetchWithRetry(targetUrl, options);
     }
+
     const u = new URL(targetUrl);
     const endpoint = `${u.origin}${u.pathname}`;
-    await validateTargetUrl(endpoint, { allowHttp: false });
+    const timeoutMs = Math.min(Math.max(options?.timeoutMs ?? 20000, 5000), 30000);
+    const connectionTimeoutMs = resolveConnectionTimeoutMs(timeoutMs, options?.connectionTimeoutMs);
+    const maxRetries = Math.min(Math.max(options?.maxRetries ?? 2, 0), 3);
+    const maxRedirectHops = Math.min(Math.max(options?.maxRedirectHops ?? 5, 0), 10);
     const body = new URLSearchParams();
     u.searchParams.forEach((v, k) => body.append(k, v));
-    const timeoutMs = Math.min(Math.max(options?.timeoutMs ?? 20000, 5000), 30000);
-    const maxRetries = Math.min(options?.maxRetries ?? 2, 3);
+    const dispatcher = await configureGlobalFetchDispatcher(timeoutMs, connectionTimeoutMs);
+
+    let attemptsUsed = 0;
+    let retriesUsed = 0;
     const retryReasons: string[] = [];
-    let lastErr: Error | null = null;
+    const retryDiagnostics: RetryDiagnosticEntry[] = [];
+    const attemptDiagnostics: StructuredFetchDiagnostic[] = [];
+    let lastDiagnostic: StructuredFetchDiagnostic | null = null;
+    let lastError: Error | null = null;
     const started = Date.now();
+
     for (let attempt = 0; attempt <= maxRetries; attempt++) {
+      attemptsUsed++;
+      const controller = new AbortController();
+      const timeoutId = setTimeout(
+        () =>
+          controller.abort(
+            Object.assign(new Error(`Request timeout after ${timeoutMs}ms`), {
+              name: 'TimeoutError',
+              code: 'ETIMEDOUT',
+            })
+          ),
+        timeoutMs
+      );
+
       try {
-        const res = await fetch(endpoint, {
-          method: 'POST',
-          signal: AbortSignal.timeout(timeoutMs),
-          headers: {
-            'User-Agent':
-              'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36 OmniHub-GovJobs/1.1',
-            Accept: 'application/json, text/javascript, */*; q=0.01',
-            'Content-Type': 'application/x-www-form-urlencoded; charset=UTF-8',
-            'X-Requested-With': 'XMLHttpRequest',
-            Referer: 'https://bpsc.bihar.gov.in/advertisement/',
-          },
-          body: body.toString(),
-        });
-        const text = await res.text();
-        if (res.status >= 500 && attempt < maxRetries) {
-          retryReasons.push(`HTTP_${res.status}`);
+        let currentUrl = endpoint;
+        let hops = 0;
+        const redirectChain = [endpoint];
+        let response: Response | null = null;
+
+        // Same SSRF policy as the base adapter: validate every hop and refuse any
+        // redirect that leaves the official domain, before reading the body.
+        while (hops <= maxRedirectHops) {
+          await validateTargetUrl(currentUrl, { allowHttp: false });
+          if (hops > 0 && !isOfficialDomain(currentUrl, this.sourceId).allowed) {
+            throw new SecurityViolationError(
+              `Redirected to unapproved domain: ${currentUrl}`,
+              'DOMAIN_NOT_ALLOWED'
+            );
+          }
+          response = await fetch(currentUrl, {
+            method: 'POST',
+            redirect: 'manual',
+            signal: controller.signal,
+            headers: {
+              'User-Agent':
+                'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36 OmniHub-GovJobs/1.1',
+              Accept: 'application/json, text/javascript, */*; q=0.01',
+              'Content-Type': 'application/x-www-form-urlencoded; charset=UTF-8',
+              'X-Requested-With': 'XMLHttpRequest',
+              Referer: 'https://bpsc.bihar.gov.in/advertisement/',
+            },
+            body: body.toString(),
+            ...(dispatcher ? { dispatcher } : {}),
+          } as unknown as RequestInit);
+          if ([301, 302, 303, 307, 308].includes(response.status)) {
+            hops++;
+            if (hops > maxRedirectHops) {
+              throw new SecurityViolationError(
+                `Exceeded redirect limit of ${maxRedirectHops}`,
+                'SSRF_BLOCKED'
+              );
+            }
+            const location = response.headers.get('location');
+            if (!location) {
+              throw new IngestionError('Redirect response missing Location header', 'DOWNLOAD_FAILED');
+            }
+            currentUrl = new URL(location, currentUrl).toString();
+            redirectChain.push(currentUrl);
+            continue;
+          }
+          break;
+        }
+
+        clearTimeout(timeoutId);
+        if (!response) {
+          throw new IngestionError('No HTTP response received', 'SOURCE_UNAVAILABLE');
+        }
+
+        if (response.status === 401 || response.status === 403) {
+          const diag = classifyNetworkOrHttpError({
+            httpStatus: response.status,
+            requestUrl: targetUrl,
+            timeoutMs,
+            connectionTimeoutMs,
+            attempt,
+            maxAttempts: maxRetries + 1,
+            retryDelayMs: 0,
+          });
+          diag.errorMessage = `Access blocked by official portal (HTTP ${response.status})`;
+          attemptDiagnostics.push(diag);
+          lastDiagnostic = diag;
+          this.lastStatus = 'ACCESS_BLOCKED';
+          throw new IngestionError(
+            `Access blocked by official portal (HTTP ${response.status})`,
+            'SOURCE_UNAVAILABLE',
+            {
+              status: response.status,
+              httpStatus: response.status,
+              url: targetUrl,
+              attemptsUsed,
+              retriesUsed,
+              retryReasons,
+              retryDiagnostics,
+              attemptDiagnostics,
+              lastDiagnostic: diag,
+              errorType: diag.errorType,
+              errorCode: diag.errorCode,
+              errorName: diag.errorName,
+              errorMessage: diag.errorMessage,
+            },
+            false
+          );
+        }
+
+        if (response.status === 404) {
+          const diag = classifyNetworkOrHttpError({
+            httpStatus: 404,
+            requestUrl: targetUrl,
+            timeoutMs,
+            connectionTimeoutMs,
+            attempt,
+            maxAttempts: maxRetries + 1,
+            retryDelayMs: 0,
+          });
+          diag.errorMessage = `Official URL not found (HTTP 404): ${currentUrl}`;
+          attemptDiagnostics.push(diag);
+          lastDiagnostic = diag;
+          throw new IngestionError(
+            `Official URL not found (HTTP 404): ${currentUrl}`,
+            'SOURCE_UNAVAILABLE',
+            {
+              status: 404,
+              httpStatus: 404,
+              url: currentUrl,
+              attemptsUsed,
+              retriesUsed,
+              retryReasons,
+              retryDiagnostics,
+              attemptDiagnostics,
+              lastDiagnostic: diag,
+              errorType: diag.errorType,
+              errorCode: diag.errorCode,
+              errorName: diag.errorName,
+              errorMessage: diag.errorMessage,
+            },
+            false
+          );
+        }
+
+        if (response.status >= 500 && attempt < maxRetries) {
+          const diag = classifyNetworkOrHttpError({
+            httpStatus: response.status,
+            requestUrl: targetUrl,
+            timeoutMs,
+            connectionTimeoutMs,
+            attempt,
+            maxAttempts: maxRetries + 1,
+            retryDelayMs: 0,
+          });
+          lastDiagnostic = diag;
+          attemptDiagnostics.push(diag);
+          retriesUsed++;
+          retryReasons.push(diag.errorType);
+          retryDiagnostics.push({
+            attempt: attempt + 1,
+            maxAttempts: maxRetries + 1,
+            reason: diag.errorType,
+            statusCode: response.status,
+            delayMs: 0,
+            errorType: diag.errorType,
+            errorCode: diag.errorCode,
+            httpStatus: response.status,
+          });
           continue;
         }
+
+        const text = await response.text();
         return {
-          status: res.status,
+          status: response.status,
           text,
-          finalUrl: targetUrl,
-          attemptsUsed: attempt + 1,
-          retriesUsed: attempt,
+          finalUrl: currentUrl,
+          attemptsUsed,
+          retriesUsed,
           retryReasons,
-          retryDiagnostics: [],
-          contentType: res.headers.get('content-type') || 'application/json',
-          redirectChain: [targetUrl],
+          retryDiagnostics,
+          attemptDiagnostics,
+          retryDiagnosticsUnavailable: undefined,
+          contentType: response.headers.get('content-type') || 'application/json',
+          redirectChain,
           responseBytes: Buffer.byteLength(text, 'utf8'),
           responseTimeMs: Date.now() - started,
           runnerUsed: 'LOCAL' as any,
           executionOrigin: 'REAL_LIVE_LOCAL' as any,
           workerId: null,
           executionTimestamp: new Date().toISOString(),
-        };
+        } as unknown as Awaited<ReturnType<BaseSourceAdapter['fetchWithRetry']>>;
       } catch (err) {
-        lastErr = err as Error;
-        retryReasons.push(lastErr.message);
+        clearTimeout(timeoutId);
+        lastError = err as Error;
+        const httpStatus =
+          err instanceof IngestionError && typeof (err.details as any)?.httpStatus === 'number'
+            ? ((err.details as any).httpStatus as number)
+            : null;
+        const diag = classifyNetworkOrHttpError({
+          error: err,
+          httpStatus,
+          requestUrl: targetUrl,
+          timeoutMs,
+          connectionTimeoutMs,
+          attempt,
+          maxAttempts: maxRetries + 1,
+          retryDelayMs: 0,
+        });
+        lastDiagnostic = diag;
+        attemptDiagnostics.push(diag);
+
+        const permanent =
+          diag.errorType === 'SSRF_BLOCKED' ||
+          diag.errorType === 'DOMAIN_NOT_ALLOWED' ||
+          diag.errorType === 'INVALID_URL' ||
+          diag.errorType === 'HTTP_403' ||
+          diag.errorType === 'HTTP_404';
+
+        if (diag.retryable && !permanent && attempt < maxRetries) {
+          retriesUsed++;
+          retryReasons.push(diag.errorType);
+          retryDiagnostics.push({
+            attempt: attempt + 1,
+            maxAttempts: maxRetries + 1,
+            reason: diag.errorType,
+            statusCode: diag.httpStatus ?? null,
+            delayMs: 0,
+            errorType: diag.errorType,
+            errorCode: diag.errorCode,
+            httpStatus: diag.httpStatus,
+          });
+          continue;
+        }
+
+        throw new IngestionError(
+          err instanceof Error ? err.message : `BPSC ajax listing fetch failed: ${String(err)}`,
+          err instanceof IngestionError ? err.code : 'SOURCE_UNAVAILABLE',
+          {
+            url: targetUrl,
+            timeoutMs,
+            connectionTimeoutMs,
+            attemptsUsed,
+            retriesUsed,
+            retryReasons,
+            retryDiagnostics,
+            attemptDiagnostics,
+            lastDiagnostic: diag,
+            errorType: diag.errorType,
+            errorCode: diag.errorCode,
+            errorName: diag.errorName,
+            errorMessage: diag.errorMessage,
+            httpStatus: diag.httpStatus,
+            status: diag.httpStatus,
+          },
+          diag.retryable
+        );
       }
     }
-    throw lastErr ?? new Error('BPSC ajax listing fetch failed');
+
+    throw new IngestionError(
+      lastError?.message ?? 'BPSC ajax listing fetch failed',
+      'SOURCE_UNAVAILABLE',
+      {
+        url: targetUrl,
+        attemptsUsed,
+        retriesUsed,
+        retryReasons,
+        retryDiagnostics,
+        attemptDiagnostics,
+        lastDiagnostic,
+      },
+      false
+    );
   }
 
   /** Parses the admin-ajax JSON listing into notices. */

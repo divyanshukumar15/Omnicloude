@@ -267,7 +267,7 @@ export class GateRules {
     const todayIst = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
     const lastDate = String((f as any).application_last_date?.value || '');
     if (/^\d{4}-\d{2}-\d{2}$/.test(lastDate) && lastDate < todayIst) {
-      failures.push('APPLICATION_LAST_DATE_MISSING' as CriticalFailureCode);
+      failures.push('APPLICATION_LAST_DATE_EXPIRED' as CriticalFailureCode);
       reasons.push(`EXPIRED: application last date ${lastDate} is before ${todayIst}`);
     }
     if (looksLikeNotice) {

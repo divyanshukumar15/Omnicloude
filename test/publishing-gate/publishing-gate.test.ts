@@ -17,6 +17,8 @@ import {
   yearOffset,
   VALID_START_OFFSET_DAYS,
   VALID_LAST_OFFSET_DAYS,
+  EXPIRED_START_OFFSET_DAYS,
+  EXPIRED_LAST_OFFSET_DAYS,
 } from '../helpers/relative-dates.ts';
 
 // The publishing gate blocks expired advertisements, so the "valid" fixture must
@@ -299,6 +301,28 @@ describe('Phase 6 - Production-Grade Publishing Gate', () => {
     assert.equal(result.state, 'PUBLISH_BLOCKED');
     assert.ok(result.critical_failures.includes('APPLICATION_LAST_DATE_MISSING'));
     assert.ok(result.reasons.some((r) => r.includes('MISSING != VERIFIED')));
+  });
+
+  // 2b. EXPIRED LAST DATE -> BLOCKED (distinct code from a missing field)
+  it('[PASS] should BLOCK recruitment with APPLICATION_LAST_DATE_EXPIRED when the last date has passed', async () => {
+    const docId = 'doc-gate-ssc-cgl-2026';
+    const fields = createValidCompleteFields(docId, SAMPLE_PAGE_1);
+    fields.application_start_date.value = isoDay(EXPIRED_START_OFFSET_DAYS);
+    fields.application_last_date.value = isoDay(EXPIRED_LAST_OFFSET_DAYS);
+
+    const result = await PublishingGate.evaluate({
+      recruitmentId: 'rec-gate-expired-lastdate',
+      sourceId: 'IN-CENTRAL-SSC',
+      documentId: docId,
+      fields,
+      pages: [{ pageNumber: 1, extractedText: SAMPLE_PAGE_1 }],
+    });
+
+    assert.equal(result.allowed, false);
+    assert.equal(result.state, 'PUBLISH_BLOCKED');
+    assert.ok(result.critical_failures.includes('APPLICATION_LAST_DATE_EXPIRED'));
+    assert.ok(!result.critical_failures.includes('APPLICATION_LAST_DATE_MISSING'));
+    assert.ok(result.reasons.some((r) => r.includes('EXPIRED')));
   });
 
   // 3. INVALID DATE -> BLOCKED

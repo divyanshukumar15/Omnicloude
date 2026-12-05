@@ -359,6 +359,41 @@ export const RRB_SNAPSHOTS = {
 
 // BPSC (Bihar Public Service Commission) Snapshots
 export const BPSC_SNAPSHOTS = {
+  // Live production shape: the bpsc.bihar.gov.in WordPress portal fills its
+  // advertisement table from a POST to /wp-admin/admin-ajax.php
+  // (action=fetch_category_data), which returns this JSON envelope.
+  ajaxListing: JSON.stringify({
+    success: true,
+    data: {
+      posts: [
+        {
+          date: '2026-03-01',
+          category: 'advertisement',
+          subcategory: 'advertisement',
+          fields: {
+            home_advertisement_no: '26/2026',
+            home_subject_details: '71st Integrated Combined Competitive Examination',
+            home_view_download:
+              '<a href="https://bpsc.bihar.gov.in/Advt/Advt-26-2026-71st-CCE.pdf">Important Notice &amp; Full Advertisement</a>',
+            home_date: '2026-03-01',
+          },
+        },
+        {
+          date: '2026-02-28',
+          category: 'advertisement',
+          subcategory: 'advertisement',
+          fields: {
+            home_advertisement_no: '27/2026',
+            home_subject_details: 'Assistant Professor (Computer Science) in Govt. Engineering Colleges',
+            home_view_download:
+              '<a href="https://bpsc.bihar.gov.in/Advt/Advt-27-2026-AP.pdf">Notification (PDF)</a>',
+            home_date: '2026-02-28',
+          },
+        },
+      ],
+    },
+  }),
+
   normalListing: `
     <html>
     <body>
