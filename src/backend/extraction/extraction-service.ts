@@ -3,6 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
+import { fillMissingFieldsWithAi } from './ai-field-extractor.ts';
 import crypto from 'node:crypto';
 import type { NormalizedDocument, NormalizedPage } from '../ingestion/types.ts';
 import type {
@@ -42,6 +43,8 @@ export interface ExtractRecruitmentOptions {
    * DUPLICATE_CHECK can execute first. Defaults to true for backwards compatibility.
    */
   persist?: boolean;
+  /** Set false to skip the grounded AI pass for missing fields. */
+  aiAssist?: boolean;
 }
 
 export interface CanonicalRecruitmentIdentity {
@@ -1233,6 +1236,18 @@ export class StructuredExtractionService {
             };
           }
         }
+      }
+    }
+
+    // 3b. Grounded AI pass for fields the patterns missed (quotes must exist on the page)
+    if (process.env.NODE_ENV !== 'test' && options.aiAssist !== false) {
+      try {
+        const filled = await fillMissingFieldsWithAi(fields as any, pages as any, documentId, ctx, {
+          createEvidence: this.createEvidence.bind(this),
+        });
+        if (filled.length) recordAudit('AI_ASSISTED_EXTRACTION', 'INFO', `Filled: ${filled.join(', ')}`);
+      } catch (aiErr) {
+        logger.warn('AI-assisted extraction skipped', { documentId, error: String(aiErr) });
       }
     }
 

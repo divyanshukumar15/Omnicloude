@@ -240,6 +240,68 @@ export class GateRules {
   ): void {
     const f = ctx.fields;
 
+    // Light gate for notice-type documents (answer key, admit card, result, schedule, advisory).
+    // These never carry vacancies/age/qualification, so those fields become NOT_APPLICABLE with a
+    // reason. Organization, a grounded title and the official PDF URL are still mandatory.
+    const isMissing = (x: any) => !x || x.state === 'MISSING' || x.value === null || x.value === undefined || x.value === '';
+    const titleText = String(f.recruitment_title?.value || '');
+    const noticeRe = /answer\s*key|admit\s*card|e-?admit|result|marks|cut-?off|schedule|advisory|notice|corrigendum|addendum|interview|document\s*verification|exam(?:ination)?\s*date|सूचना|परिणाम|उत्तर\s*कुंजी|प्रवेश\s*पत्र|परीक्षा\s*तिथि|साक्षात्कार|शुद्धि/i;
+    const looksLikeNotice =
+      (process.env.GATE_NOTICE_LIGHT || 'on') !== 'off' &&
+      !isMissing(f.recruitment_title) &&
+      noticeRe.test(titleText) &&
+      isMissing(f.total_vacancies) &&
+      isMissing(f.age_min) &&
+      isMissing(f.age_max);
+    if (looksLikeNotice) {
+      const reason = 'Notice-type document (not a full recruitment advertisement); field not present by design';
+      for (const k of ['advertisement_number', 'total_vacancies', 'application_start_date', 'application_last_date', 'educational_qualification', 'selection_process', 'age_min', 'age_max'] as const) {
+        if (isMissing((f as any)[k])) {
+          (f as any)[k] = { value: null, state: 'NOT_APPLICABLE', confidence: 0, evidence: null, notApplicableReason: reason };
+        }
+      }
+      warnings.push('LIGHT_GATE_NOTICE_DOCUMENT');
+    }
+
+    // Freshness: never publish an advertisement whose last date has passed, or a notice tied to an old year.
+    const todayIst = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
+    const lastDate = String((f as any).application_last_date?.value || '');
+    if (/^\d{4}-\d{2}-\d{2}$/.test(lastDate) && lastDate < todayIst) {
+      failures.push('APPLICATION_LAST_DATE_MISSING' as CriticalFailureCode);
+      reasons.push(`EXPIRED: application last date ${lastDate} is before ${todayIst}`);
+    }
+    if (looksLikeNotice) {
+      const yr = Number(todayIst.slice(0, 4));
+      const blob = `${titleText} ${String((f as any).advertisement_number?.value || '')}`;
+      const years = (blob.match(/20\d\d/g) || []).map(Number);
+      if (years.length && Math.max(...years) <= yr - 2) {
+        failures.push('RECRUITMENT_TITLE_MISSING' as CriticalFailureCode);
+        reasons.push(`STALE_NOTICE: notice refers to year ${Math.max(...years)}`);
+      }
+      // Notice date: latest dd.mm.yyyy / dd-mm-yyyy / dd/mm/yyyy in the PDF text or URL. Older than
+      // NOTICE_MAX_AGE_DAYS (default 7) means the news has passed, so do not publish.
+      const maxAge = Number(process.env.NOTICE_MAX_AGE_DAYS || 7);
+      const text = `${(ctx.pages || []).map((pg) => pg.extractedText || '').join(' ')} ${String(f.official_notification_url?.value || '')}`;
+      let latest = '';
+      for (const m of text.matchAll(/\b(\d{1,2})[.\-\/](\d{1,2})[.\-\/](20\d\d)\b/g)) {
+        const d = Number(m[1]), mo = Number(m[2]);
+        if (d < 1 || d > 31 || mo < 1 || mo > 12) continue;
+        const iso = `${m[3]}-${String(mo).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+        if (iso <= todayIst && iso > latest) latest = iso;
+      }
+      for (const m of text.matchAll(/_(\d{2})(\d{2})(20\d\d)\b/g)) {
+        const iso = `${m[3]}-${m[2]}-${m[1]}`;
+        if (iso <= todayIst && iso > latest) latest = iso;
+      }
+      if (latest) {
+        const ageDays = (Date.parse(todayIst) - Date.parse(latest)) / 86400000;
+        if (ageDays > maxAge) {
+          failures.push('RECRUITMENT_TITLE_MISSING' as CriticalFailureCode);
+          reasons.push(`STALE_NOTICE: latest date in notice is ${latest} (${Math.round(ageDays)} days old)`);
+        }
+      }
+    }
+
     // Define critical fields to evaluate
     const criticalFieldsConfig: Array<{
       key: keyof StructuredRecruitmentData;

@@ -211,7 +211,13 @@ export function buildWordPressJobContent(input: WordPressBuildContentInput): For
     fields.advertisement_number?.value ? ` (${fields.advertisement_number.value})` : ''
   }`;
 
-  const excerpt = `${organization} has released official notification ${advtNumber} for ${recruitmentTitle} (${totalVacancies} vacancies). Last date to apply: ${lastDate}.`;
+  const isNoticeDoc =
+    (fields.total_vacancies?.value === null || fields.total_vacancies?.value === undefined) &&
+    (fields.age_min?.value === null || fields.age_min?.value === undefined) &&
+    (fields.age_max?.value === null || fields.age_max?.value === undefined);
+  const excerpt = isNoticeDoc
+    ? `${organization} ne "${recruitmentTitle.replace(/^\s*(?:subject|विषय)\s*[:\-–]+\s*[:\-–]*\s*/i, '')}" se judi official soochna jaari ki hai. Poori jaankari aur official PDF link neeche diya gaya hai.`
+    : `${organization} has released official notification ${advtNumber} for ${recruitmentTitle} (${totalVacancies} vacancies). Last date to apply: ${lastDate}.`;
 
   // Category-wise vacancy breakdown rows if present
   const categoryBreakdown = fields.category_wise_vacancies?.value;
@@ -293,18 +299,21 @@ export function buildWordPressJobContent(input: WordPressBuildContentInput): For
   }
 
   htmlSections.push(
-    `  <h2>Official Links &amp; Verification Provenance</h2>`,
+    `  <h2>Official Links</h2>`,
     `  <table class="omnihub-links-table">`,
     `    <tbody>`,
     `      <tr><th>Official Notification PDF</th><td><a href="${escapeHtml(officialNotificationUrl)}" target="_blank" rel="noopener noreferrer">${escapeHtml(officialNotificationUrl)}</a></td></tr>`,
     `      <tr><th>Canonical Official Source URL</th><td><a href="${escapeHtml(canonicalSourceUrl)}" target="_blank" rel="noopener noreferrer">${escapeHtml(canonicalSourceUrl)}</a></td></tr>`,
-    `      <tr><th>Verification Identity Key</th><td><code>${escapeHtml(externalIdentityKey)}</code></td></tr>`,
     `    </tbody>`,
     `  </table>`,
     `</article>`
   );
 
-  const htmlContent = htmlSections.join('\n');
+  const placeholderRe = /<(?:tr><th>[^<]*<\/th><td>|li><strong>[^<]*<\/strong>\s*)(?:As per Official Notification|Refer Official Notification|As per Official Rules|As per Government Pay Matrix|Not Specified)\s*<\/(?:td><\/tr|li)>/;
+  const htmlContent = (isNoticeDoc ? htmlSections.filter((l) => !placeholderRe.test(l.trim())) : htmlSections)
+    .join('\n')
+    .replace(/<h2>Important Dates<\/h2>\s*<table[^>]*>\s*(?:<tbody>\s*)?(?:<\/tbody>\s*)?<\/table>/g, '')
+    .replace(/<h2>Eligibility Criteria &amp; Age Limit<\/h2>\s*<ul>\s*<\/ul>/g, '');
 
   const sectionCategory = resolveWordPressSectionCategory(input.noticeCategory);
   const defaultCategories = [
