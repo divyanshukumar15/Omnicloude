@@ -44,6 +44,7 @@ import {
 import { evaluateSystemReadiness } from '../../src/backend/runtime/readiness-service.ts';
 import { createApiApp } from '../../src/backend/api/app.ts';
 import type { NormalizedDocument } from '../../src/backend/ingestion/types.ts';
+import { dmyDay, VALID_START_OFFSET_DAYS, VALID_LAST_OFFSET_DAYS } from '../helpers/relative-dates.ts';
 
 function buildBlankPdf(pageCount: number): Buffer {
   const scannedPages: number[] = [];
@@ -72,8 +73,8 @@ describe('Production Hardening Part 2: BUG 5, BUG 6, BUG 7, BUG 8, BUG 9, BUG 11
       'STAFF SELECTION COMMISSION',
       'Notice No. 05/2026-URL',
       'Combined Graduate Level Examination 2026',
-      'Dates for submission of online applications: 01/06/2026',
-      'Last date for submission of online applications: 01/07/2026',
+      `Dates for submission of online applications: ${dmyDay(VALID_START_OFFSET_DAYS)}`,
+      `Last date for submission of online applications: ${dmyDay(VALID_LAST_OFFSET_DAYS)}`,
       'Total Vacancies: 2500',
       'Age Limit: 18 to 30 years',
       "Essential Educational Qualification: Bachelor's Degree from a recognized University",
@@ -303,8 +304,8 @@ describe('Production Hardening Part 2: BUG 5, BUG 6, BUG 7, BUG 8, BUG 9, BUG 11
       '  STAFF SELECTION COMMISSION   ',
       'Notice No. 07/2026-TABLE\r\n',
       'Combined Graduate Level Examination 2026',
-      'Dates for submission of online applications: 01/06/2026',
-      'Last date for submission of online applications: 01/07/2026',
+      `Dates for submission of online applications: ${dmyDay(VALID_START_OFFSET_DAYS)}`,
+      `Last date for submission of online applications: ${dmyDay(VALID_LAST_OFFSET_DAYS)}`,
       '',
       '| Name of Post | UR | OBC | EWS | SC | ST | Total |',
       '| --- | --- | --- | --- | --- | --- | --- |',

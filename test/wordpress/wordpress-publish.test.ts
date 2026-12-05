@@ -21,15 +21,25 @@ import {
   resolveWordPressSectionCategory,
 } from '../../src/backend/wordpress/index.ts';
 import { sanitizeLogData } from '../../src/backend/config/logger.ts';
+import {
+  isoDay,
+  dmyDay,
+  yearOffset,
+  VALID_START_OFFSET_DAYS,
+  VALID_LAST_OFFSET_DAYS,
+} from '../helpers/relative-dates.ts';
 
 const SEEDED_DOC_ID = 'doc-wp-ssc-cgl-2026';
+
+// Publishing gate freshness rule: keep the "publish ready" fixture window in the future.
+const FIXTURE_YEAR = yearOffset(0);
 
 const SAMPLE_PAGE_1 = `
 STAFF SELECTION COMMISSION
 Notice No. 04/2026-CGL
-COMBINED GRADUATE LEVEL EXAMINATION 2026
-Online applications start: 01/06/2026
-Last date for online application: 01/07/2026
+COMBINED GRADUATE LEVEL EXAMINATION ${FIXTURE_YEAR}
+Online applications start: ${dmyDay(VALID_START_OFFSET_DAYS)}
+Last date for online application: ${dmyDay(VALID_LAST_OFFSET_DAYS)}
 Tentative Vacancies: 14582
 Revised Vacancies: 16000
 Essential Qualification: Bachelor's Degree from a recognized University or equivalent
@@ -87,24 +97,24 @@ function createPublishReadyFields(docId: string = SEEDED_DOC_ID): StructuredRecr
     verified_in_document: true,
   };
 
-  f.application_start_date.value = '2026-06-01';
+  f.application_start_date.value = isoDay(VALID_START_OFFSET_DAYS);
   f.application_start_date.state = 'VERIFIED';
   f.application_start_date.evidence = {
     document_id: docId,
     page_number: 1,
     field_name: 'application_start_date',
-    evidence_text: 'Online applications start: 01/06/2026',
+    evidence_text: `Online applications start: ${dmyDay(VALID_START_OFFSET_DAYS)}`,
     extraction_method: 'DIRECT_TEXT',
     verified_in_document: true,
   };
 
-  f.application_last_date.value = '2026-07-01';
+  f.application_last_date.value = isoDay(VALID_LAST_OFFSET_DAYS);
   f.application_last_date.state = 'VERIFIED';
   f.application_last_date.evidence = {
     document_id: docId,
     page_number: 1,
     field_name: 'application_last_date',
-    evidence_text: 'Last date for online application: 01/07/2026',
+    evidence_text: `Last date for online application: ${dmyDay(VALID_LAST_OFFSET_DAYS)}`,
     extraction_method: 'DIRECT_TEXT',
     verified_in_document: true,
   };

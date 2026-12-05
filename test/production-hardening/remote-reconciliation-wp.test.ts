@@ -33,6 +33,12 @@ import type { PipelineContext } from '../../src/backend/pipeline/contracts.ts';
 import type { StructuredRecruitmentData, StructuredRecruitmentRecord } from '../../src/backend/extraction/types.ts';
 import type { NormalizedDocument } from '../../src/backend/ingestion/types.ts';
 import type { PublishingEvaluationTarget } from '../../src/backend/publishing-gate/types.ts';
+import {
+  isoDay,
+  dmyDay,
+  VALID_START_OFFSET_DAYS,
+  VALID_LAST_OFFSET_DAYS,
+} from '../helpers/relative-dates.ts';
 
 const VALID_PDF_BYTES = Buffer.from(
   '%PDF-1.4\n1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n' +
@@ -441,8 +447,8 @@ describe('Production Hardening: Remote Acquisition E2E (BUG 2), WordPress Readba
       'SSC Combined Graduate Level Examination 2026',
       'Advertisement No: SSC/WP/2026',
       'Total Vacancies: 500',
-      'Application Start Date: 05/07/2026',
-      'Last Date: 15/08/2026',
+      `Application Start Date: ${dmyDay(VALID_START_OFFSET_DAYS)}`,
+      `Last Date: ${dmyDay(VALID_LAST_OFFSET_DAYS)}`,
       'Educational Qualification: Bachelor Degree',
       'Age Limit: 20 to 30 years',
       'Selection Process: Written Exam',
@@ -487,8 +493,16 @@ describe('Production Hardening: Remote Acquisition E2E (BUG 2), WordPress Readba
       recruitment_type: makeField('recruitment_type', 'DIRECT', 'SSC Combined Graduate Level Examination 2026'),
       total_vacancies: makeField('total_vacancies', 500, 'Total Vacancies: 500'),
       category_wise_vacancies: missingField(),
-      application_start_date: makeField('application_start_date', '2026-07-05', 'Application Start Date: 05/07/2026'),
-      application_last_date: makeField('application_last_date', '2026-08-15', 'Last Date: 15/08/2026'),
+      application_start_date: makeField(
+        'application_start_date',
+        isoDay(VALID_START_OFFSET_DAYS),
+        `Application Start Date: ${dmyDay(VALID_START_OFFSET_DAYS)}`
+      ),
+      application_last_date: makeField(
+        'application_last_date',
+        isoDay(VALID_LAST_OFFSET_DAYS),
+        `Last Date: ${dmyDay(VALID_LAST_OFFSET_DAYS)}`
+      ),
       correction_last_date: missingField(),
       exam_date: missingField(),
       admit_card_date: missingField(),

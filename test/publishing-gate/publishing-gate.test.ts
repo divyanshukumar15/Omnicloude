@@ -11,6 +11,19 @@ import type { PublishingEvaluationTarget } from '../../src/backend/publishing-ga
 import type { StructuredRecruitmentData } from '../../src/backend/extraction/types.ts';
 import { createDefaultStructuredFields } from '../../src/backend/extraction/index.ts';
 import { getPipelineEngine } from '../../src/backend/pipeline/index.ts';
+import {
+  isoDay,
+  dmyDay,
+  yearOffset,
+  VALID_START_OFFSET_DAYS,
+  VALID_LAST_OFFSET_DAYS,
+} from '../helpers/relative-dates.ts';
+
+// The publishing gate blocks expired advertisements, so the "valid" fixture must
+// always describe a window in the future — never a hard-coded date that rots.
+const FIXTURE_START_DATE = isoDay(VALID_START_OFFSET_DAYS);
+const FIXTURE_LAST_DATE = isoDay(VALID_LAST_OFFSET_DAYS);
+const FIXTURE_YEAR = yearOffset(0);
 
 function createValidCompleteFields(docId: string, pageText: string): StructuredRecruitmentData {
   const f = createDefaultStructuredFields('IN-CENTRAL-SSC', docId);
@@ -59,24 +72,24 @@ function createValidCompleteFields(docId: string, pageText: string): StructuredR
     verified_in_document: true,
   };
 
-  f.application_start_date.value = '2026-06-01';
+  f.application_start_date.value = FIXTURE_START_DATE;
   f.application_start_date.state = 'VERIFIED';
   f.application_start_date.evidence = {
     document_id: docId,
     page_number: 1,
     field_name: 'application_start_date',
-    evidence_text: 'Dates for submission of online applications: 01/06/2026',
+    evidence_text: `Dates for submission of online applications: ${dmyDay(VALID_START_OFFSET_DAYS)}`,
     extraction_method: 'DIRECT_TEXT',
     verified_in_document: true,
   };
 
-  f.application_last_date.value = '2026-07-01';
+  f.application_last_date.value = FIXTURE_LAST_DATE;
   f.application_last_date.state = 'VERIFIED';
   f.application_last_date.evidence = {
     document_id: docId,
     page_number: 1,
     field_name: 'application_last_date',
-    evidence_text: 'Last date and time for receipt of online applications: 01/07/2026',
+    evidence_text: `Last date and time for receipt of online applications: ${dmyDay(VALID_LAST_OFFSET_DAYS)}`,
     extraction_method: 'DIRECT_TEXT',
     verified_in_document: true,
   };
@@ -109,7 +122,7 @@ function createValidCompleteFields(docId: string, pageText: string): StructuredR
     document_id: docId,
     page_number: 1,
     field_name: 'age_max',
-    evidence_text: 'Maximum 32 years as on 01/08/2026',
+    evidence_text: `Maximum 32 years as on ${dmyDay(VALID_LAST_OFFSET_DAYS)}`,
     extraction_method: 'DIRECT_TEXT',
     verified_in_document: true,
   };
@@ -156,12 +169,12 @@ function createValidCompleteFields(docId: string, pageText: string): StructuredR
 const SAMPLE_PAGE_1 = `
 STAFF SELECTION COMMISSION
 Notice No. 04/2026-CGL
-COMBINED GRADUATE LEVEL EXAMINATION 2026
-Dates for submission of online applications: 01/06/2026 to 01/07/2026
-Last date and time for receipt of online applications: 01/07/2026 (23:00 hours)
+COMBINED GRADUATE LEVEL EXAMINATION ${FIXTURE_YEAR}
+Dates for submission of online applications: ${dmyDay(VALID_START_OFFSET_DAYS)} to ${dmyDay(VALID_LAST_OFFSET_DAYS)}
+Last date and time for receipt of online applications: ${dmyDay(VALID_LAST_OFFSET_DAYS)} (23:00 hours)
 Total Vacancies: Approximately 12000 vacancies are available for recruitment.
 Essential Educational Qualification: Bachelor's Degree from a recognized University or equivalent.
-Age limit: Minimum 18 years and Maximum 32 years as on 01/08/2026.
+Age limit: Minimum 18 years and Maximum 32 years as on ${dmyDay(VALID_LAST_OFFSET_DAYS)}.
 Scheme of Examination: Computer Based Examination Tier-I and Tier-II followed by Document Verification.
 Official website: https://ssc.gov.in
 Apply Online: https://ssc.gov.in/portal/apply
@@ -294,7 +307,7 @@ describe('Phase 6 - Production-Grade Publishing Gate', () => {
 
     // Subtest A: Impossible calendar date (Feb 31)
     const fieldsA = createValidCompleteFields(docId, SAMPLE_PAGE_1);
-    fieldsA.application_last_date.value = '2026-02-31';
+    fieldsA.application_last_date.value = `${FIXTURE_YEAR}-02-31`;
 
     const targetA: PublishingEvaluationTarget = {
       recruitmentId: 'rec-gate-invalid-feb31',
@@ -310,8 +323,8 @@ describe('Phase 6 - Production-Grade Publishing Gate', () => {
 
     // Subtest B: Start date AFTER last date
     const fieldsB = createValidCompleteFields(docId, SAMPLE_PAGE_1);
-    fieldsB.application_start_date.value = '2026-08-01';
-    fieldsB.application_last_date.value = '2026-07-01';
+    fieldsB.application_start_date.value = isoDay(VALID_LAST_OFFSET_DAYS + 10);
+    fieldsB.application_last_date.value = isoDay(VALID_LAST_OFFSET_DAYS);
 
     const targetB: PublishingEvaluationTarget = {
       recruitmentId: 'rec-gate-date-sequence-conflict',
@@ -440,8 +453,8 @@ describe('Phase 6 - Production-Grade Publishing Gate', () => {
       department: 'Staff Selection Commission',
       notification_number: '04/2026-CGL',
       total_vacancies: 12000,
-      application_start_date: '2026-06-01',
-      application_end_date: '2026-07-01',
+      application_start_date: FIXTURE_START_DATE,
+      application_end_date: FIXTURE_LAST_DATE,
       raw_payload_json: null,
       status: 'DRAFT',
     });
@@ -455,10 +468,10 @@ describe('Phase 6 - Production-Grade Publishing Gate', () => {
       amendment_type: 'DATE_EXTENSION',
       updated_field: 'application_last_date',
       source_page: 1,
-      old_value: '2026-07-01',
-      new_value: '2026-02-31',
-      evidence_snippet: 'Extended date: 31/02/2026',
-      effective_date: '2026-02-31',
+      old_value: FIXTURE_LAST_DATE,
+      new_value: `${FIXTURE_YEAR}-02-31`,
+      evidence_snippet: 'Extended date: 31/02 (impossible)',
+      effective_date: `${FIXTURE_YEAR}-02-31`,
       created_at: new Date().toISOString(),
     });
 
@@ -577,7 +590,7 @@ describe('Phase 6 - Production-Grade Publishing Gate', () => {
       department: 'Staff Selection Commission',
       notification_number: '04/2026-CGL',
       total_vacancies: 12000,
-      application_start_date: '2026-06-01',
+      application_start_date: FIXTURE_START_DATE,
       application_end_date: null,
       raw_payload_json: JSON.stringify({ fields: initialFields }),
       status: 'DRAFT',
@@ -596,7 +609,7 @@ describe('Phase 6 - Production-Grade Publishing Gate', () => {
     // Step 2: Fix flaw by correcting the recruitment fields with verified evidence
     const correctedFields = createValidCompleteFields(docId, SAMPLE_PAGE_1);
     repos.recruitments.update(recId, {
-      application_end_date: '2026-07-01',
+      application_end_date: FIXTURE_LAST_DATE,
       raw_payload_json: JSON.stringify({ fields: correctedFields }),
     });
 

@@ -37,6 +37,7 @@ import { DuplicateCheckStageHandler } from '../../src/backend/pipeline/duplicate
 import { WordPressPublishStageHandler } from '../../src/backend/pipeline/wordpress-publish-handler.ts';
 import { sourceRegistry } from '../../src/backend/ingestion/adapters/registry.ts';
 import { evaluateLiveVerificationGate } from '../../src/backend/ingestion/discovery/verification-gate.ts';
+import { dmyDay, VALID_START_OFFSET_DAYS, VALID_LAST_OFFSET_DAYS } from '../helpers/relative-dates.ts';
 
 function makeContext(jobId: string, correlationId: string, metadata: Record<string, unknown> = {}): PipelineContext {
   return {
@@ -59,8 +60,8 @@ function makeValidDoc(overrides: Partial<NormalizedDocument> = {}): NormalizedDo
       'STAFF SELECTION COMMISSION',
       'Notice No. 09/2026-HARDENING',
       'Combined Graduate Level Examination 2026',
-      'Dates for submission of online applications: 01/06/2026',
-      'Last date for submission of online applications: 01/07/2026',
+      `Dates for submission of online applications: ${dmyDay(VALID_START_OFFSET_DAYS)}`,
+      `Last date for submission of online applications: ${dmyDay(VALID_LAST_OFFSET_DAYS)}`,
       'Total Vacancies: 1500',
       'Age Limit: 18 to 30 years',
       "Essential Educational Qualification: Bachelor's Degree from a recognized University",
