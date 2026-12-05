@@ -99,6 +99,11 @@ export function computeDeterministicExternalIdentity(input: WordPressIdentityInp
   };
 }
 
+function isoToIndian(x: string): string {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(x);
+  return m ? `${m[3]}/${m[2]}/${m[1]}` : x;
+}
+
 export function resolveWordPressSectionCategory(noticeCategory?: string | null): string {
   const normalized = (noticeCategory || 'NOTIFICATION').trim().toUpperCase();
   if (normalized === 'ADMIT_CARD' || normalized === 'ADMIT CARD') {
@@ -138,13 +143,13 @@ export function buildWordPressJobContent(input: WordPressBuildContentInput): For
       : 'As per Official Notification';
 
   const startDate = fields.application_start_date?.value
-    ? String(fields.application_start_date.value).trim()
+    ? isoToIndian(String(fields.application_start_date.value).trim())
     : 'Not Specified';
   const lastDate = fields.application_last_date?.value
-    ? String(fields.application_last_date.value).trim()
+    ? isoToIndian(String(fields.application_last_date.value).trim())
     : 'Refer Official Notification';
   const examDate = fields.exam_date?.value
-    ? String(fields.exam_date.value).trim()
+    ? isoToIndian(String(fields.exam_date.value).trim())
     : 'To Be Notified';
 
   const qualification = fields.educational_qualification?.value
@@ -298,19 +303,54 @@ export function buildWordPressJobContent(input: WordPressBuildContentInput): For
     );
   }
 
+  // How to apply + FAQ, built only from extracted facts (nothing invented).
+  const applyUrl = String(fields.official_application_url?.value || '').trim();
+  let officialSite = '';
+  try { officialSite = new URL(canonicalSourceUrl || officialNotificationUrl).origin; } catch { officialSite = ''; }
+  const hasLast = !!fields.application_last_date?.value;
+  const hasVac = fields.total_vacancies?.value !== null && fields.total_vacancies?.value !== undefined;
+  const hasQual = !!fields.educational_qualification?.value;
+  const hasAge = !!(ageMin || ageMax);
+  const cleanTitle = recruitmentTitle.replace(/^\s*(?:subject|विषय)\s*[:\-–]+\s*[:\-–]*\s*/i, '');
+  if (!isNoticeDoc) {
+    const steps: string[] = [
+      `Official website ${officialSite ? `<a href="${escapeHtml(officialSite)}" target="_blank" rel="noopener">${escapeHtml(officialSite.replace(/^https?:\/\//, ''))}</a>` : ''} par jaayein.`,
+      `Official notification PDF dhyan se padhein aur eligibility check karein.`,
+      applyUrl ? `<a href="${escapeHtml(applyUrl)}" target="_blank" rel="noopener">Apply Online</a> link par registration karein.` : `Recruitment section me Apply Online link par registration karein.`,
+      `Form bharein, photo, signature aur zaroori documents upload karein.`,
+      `Application fee (agar lagu ho) jama karein aur form submit karein.`,
+      `Submit kiye gaye form ka printout apne paas rakhein.`,
+    ];
+    if (hasLast) steps.push(`Last date <strong>${escapeHtml(lastDate)}</strong> se pehle apply karein.`);
+    htmlSections.push(`  <h2>How to Apply</h2>`, `  <ol>`, ...steps.map((x) => `    <li>${x}</li>`), `  </ol>`);
+  }
+  const faq: Array<[string, string]> = [];
+  if (hasLast) faq.push([`${cleanTitle} ki last date kya hai?`, `Online apply karne ki last date ${lastDate} hai.`]);
+  if (fields.application_start_date?.value) faq.push([`Apply kab se shuru hai?`, `Online application ${startDate} se shuru hai.`]);
+  if (hasVac) faq.push([`Kul kitne posts hain?`, `Is bharti me kul ${totalVacancies} posts hain.`]);
+  if (hasAge) faq.push([`Age limit kya hai?`, `Age limit ${ageLimitText} hai.`]);
+  if (hasQual) faq.push([`Yogyata (qualification) kya chahiye?`, qualification]);
+  if (selectionProcessList.length) faq.push([`Selection kaise hoga?`, selectionProcessList.join(', ')]);
+  if (fields.exam_date?.value) faq.push([`Exam kab hai?`, `Exam ${examDate} ko hai.`]);
+  if (officialSite) faq.push([`Official website kya hai?`, officialSite]);
+  if (faq.length >= 2) {
+    htmlSections.push(`  <h2>FAQ</h2>`, ...faq.map(([q, a]) => `  <p><strong>Q. ${escapeHtml(q)}</strong><br>Ans. ${escapeHtml(a)}</p>`));
+  }
+
   htmlSections.push(
     `  <h2>Official Links</h2>`,
     `  <table class="omnihub-links-table">`,
     `    <tbody>`,
-    `      <tr><th>Official Notification PDF</th><td><a href="${escapeHtml(officialNotificationUrl)}" target="_blank" rel="noopener noreferrer">${escapeHtml(officialNotificationUrl)}</a></td></tr>`,
-    `      <tr><th>Canonical Official Source URL</th><td><a href="${escapeHtml(canonicalSourceUrl)}" target="_blank" rel="noopener noreferrer">${escapeHtml(canonicalSourceUrl)}</a></td></tr>`,
+    `      <tr><th>Official Notification PDF</th><td><a href="${escapeHtml(officialNotificationUrl)}" target="_blank" rel="noopener noreferrer">Download PDF</a></td></tr>`,
+    ...(applyUrl && applyUrl !== officialNotificationUrl ? [`      <tr><th>Apply Online</th><td><a href="${escapeHtml(applyUrl)}" target="_blank" rel="noopener noreferrer">Click Here</a></td></tr>`] : []),
+    `      <tr><th>Official Website</th><td><a href="${escapeHtml(officialSite || canonicalSourceUrl)}" target="_blank" rel="noopener noreferrer">${escapeHtml((officialSite || canonicalSourceUrl).replace(/^https?:\/\//, ''))}</a></td></tr>`,
     `    </tbody>`,
     `  </table>`,
     `</article>`
   );
 
   const placeholderRe = /<(?:tr><th>[^<]*<\/th><td>|li><strong>[^<]*<\/strong>\s*)(?:As per Official Notification|Refer Official Notification|As per Official Rules|As per Government Pay Matrix|Not Specified)\s*<\/(?:td><\/tr|li)>/;
-  const htmlContent = (isNoticeDoc ? htmlSections.filter((l) => !placeholderRe.test(l.trim())) : htmlSections)
+  const htmlContent = htmlSections.filter((l) => !placeholderRe.test(l.trim()))
     .join('\n')
     .replace(/<h2>Important Dates<\/h2>\s*<table[^>]*>\s*(?:<tbody>\s*)?(?:<\/tbody>\s*)?<\/table>/g, '')
     .replace(/<h2>Eligibility Criteria &amp; Age Limit<\/h2>\s*<ul>\s*<\/ul>/g, '');
