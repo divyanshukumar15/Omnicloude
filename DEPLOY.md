@@ -61,3 +61,10 @@ Order per page: PDF text layer → Tesseract → Gemini → Groq (`qwen/qwen3.8-
 - Daily caps (persisted in `/app/data/ocr-daily-usage.json`, reset at midnight IST): `OCR_DAILY_CAP_GEMINI` (200), `OCR_DAILY_CAP_GROQ` (60), `OCR_DAILY_CAP_ZAI` (100).
 - Cross-check: numbers/dates in the AI text must match Tesseract (`OCR_CROSSCHECK_MIN_AGREEMENT`, default 0.7). Mismatches and unverified Tesseract pages are logged to `/app/data/ocr-review.jsonl` for manual review. Posts stay drafts.
 - `OCR_MAX_RETRIES=0` is recommended so a slow Gemini call leaves time for the fallbacks.
+
+## Google Jobs: JobPosting schema + Indexing API
+
+- JobPosting JSON-LD is added only to an open, single-job recruitment notification from a known state source (Bihar, Jharkhand, ...) that has a start and last date. Admit card, result, answer key, syllabus, exam notices, corrigenda and multi-post notifications never get it.
+- After the last date (IST) the post stays live with an "Applications Closed" line, no apply link or steps, and no schema.
+- Google Indexing API is called (URL_UPDATED) only for those JobPosting posts, and once more when one expires. Everything else is left to the sitemap + IndexNow (Rank Math Instant Indexing's own Google auto-submit is switched off).
+- Env: `GOOGLE_INDEXING_ENABLED=true` (off by default), `GOOGLE_INDEXING_SA_JSON` or `GOOGLE_INDEXING_SA_FILE` (service-account key; the account must be an Owner of the site in Search Console), `GOOGLE_INDEXING_DAILY_CAP` (default 100; Google's quota is 200/day).

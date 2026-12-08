@@ -4,6 +4,7 @@
  */
 
 import crypto from 'node:crypto';
+import { getGoogleIndexingClient } from '../wordpress/google-indexing-client.ts';
 import type { IPipelineStageHandler, PipelineContext, StageExecutionResult } from './contracts.ts';
 import type { PipelineStageName } from '../database/types.ts';
 import { getDatabase, getRepositories } from '../database/index.ts';
@@ -468,6 +469,30 @@ export class WordPressPublishStageHandler
           repos.recruitments.updateStatus(evalTarget.recruitmentId, 'PUBLISH_READY');
         }
 
+        // 8. Google Indexing API: ONLY for live posts that carry (or just dropped) JobPosting schema.
+        //    Never for admit card / result / answer key / syllabus pages, and never on a no-op retry.
+        let googleIndexing: { status: string; httpStatus?: number; error?: string } | null = null;
+        if (
+          operation !== 'NOOP_IDEMPOTENT' &&
+          verifiedPost.status === 'publish' &&
+          verifiedPost.permalink &&
+          (formatted.hasJobPosting || formatted.jobPostingStatus === 'EXPIRED')
+        ) {
+          googleIndexing = await getGoogleIndexingClient().notify(verifiedPost.permalink, 'URL_UPDATED');
+          if (googleIndexing.status !== 'DISABLED') {
+            context.auditService.record({
+              correlationId: context.correlationId,
+              actor: 'WORDPRESS_PUBLISH_HANDLER',
+              action: 'GOOGLE_INDEXING_NOTIFY',
+              entityType: 'RECRUITMENT',
+              entityId: evalTarget.recruitmentId,
+              stage: this.stageName,
+              status: googleIndexing.status === 'FAILED' ? 'FAILURE' : 'SUCCESS',
+              details: { permalink: verifiedPost.permalink, jobPostingStatus: formatted.jobPostingStatus, ...googleIndexing },
+            });
+          }
+        }
+
         context.auditService.record({
           correlationId: context.correlationId,
           actor: 'WORDPRESS_PUBLISH_HANDLER',
@@ -513,6 +538,8 @@ export class WordPressPublishStageHandler
             postVerified: Boolean(verifiedPost.verifiedViaReadback),
             verifiedAt: verifiedPost.verifiedAt ?? null,
             operation,
+            jobPostingStatus: formatted.jobPostingStatus ?? null,
+            googleIndexing: googleIndexing?.status ?? null,
           },
           auditDetails: {
             wpPostId: verifiedPost.postId,
