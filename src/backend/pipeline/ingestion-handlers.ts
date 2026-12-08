@@ -110,7 +110,7 @@ function resolveStageRunnerOptions(
   };
 }
 
-function loadPdfBufferFromDurableStorage(params: {
+export function loadPdfBufferFromDurableStorage(params: {
   filePath?: string;
   sha256Hash?: string;
 }): Buffer | undefined {
@@ -1377,10 +1377,68 @@ export class TextExtractionStageHandler
   }
 }
 
+export interface StructuredExtractionStageHandlerOptions {
+  /**
+   * OCR provider for the re-extraction FALLBACK (missing / low-confidence critical fields). When omitted
+   * the default engine is used if OCR_FALLBACK_REEXTRACTION != 'off' and the provider is available.
+   * Pass null to disable.
+   */
+  ocrFallbackProvider?: OCRProvider | null;
+}
+
 export class StructuredExtractionStageHandler
   implements IPipelineStageHandler<StructuredExtractionStageInput, StructuredExtractionStageOutput>
 {
   readonly stageName = 'STRUCTURED_EXTRACTION' as const;
+  private ocrFallbackProvider?: OCRProvider | null;
+
+  constructor(options: StructuredExtractionStageHandlerOptions = {}) {
+    this.ocrFallbackProvider = options.ocrFallbackProvider;
+  }
+
+  /**
+   * OCR re-extraction fallback on the SAME stored document. The candidate keeps its id and canonical
+   * identity (computed from the text layer); only improved, evidence-validated fields are merged.
+   * Never fatal: any failure leaves the primary extraction untouched.
+   */
+  private async applyOcrFallback(
+    record: StructuredRecruitmentRecord,
+    document: NormalizedDocument,
+    context: PipelineContext,
+    buffer?: Buffer
+  ): Promise<{ record: StructuredRecruitmentRecord; mergedFields: string[] }> {
+    const explicit = this.ocrFallbackProvider !== undefined;
+    if (this.ocrFallbackProvider === null) return { record, mergedFields: [] };
+    try {
+      const { OcrFallbackReextractionService, isOcrFallbackEnabled } = await import(
+        './ocr-fallback-reextraction.ts'
+      );
+      if (!explicit && !isOcrFallbackEnabled()) return { record, mergedFields: [] };
+      // Fully OCR'd documents gain nothing from a second OCR pass.
+      if (document.pages.length > 0 && document.pages.every((p) => p.extractionMethod !== 'DIRECT_TEXT')) {
+        return { record, mergedFields: [] };
+      }
+      const service = new OcrFallbackReextractionService(
+        explicit ? { provider: this.ocrFallbackProvider } : {}
+      );
+      const result = await service.improveCandidate({
+        record,
+        document,
+        correlationId: context.correlationId,
+        buffer,
+      });
+      if (result.outcome === 'MERGED' && result.record) {
+        return { record: result.record, mergedFields: result.mergedFields.map((m) => m.field) };
+      }
+      return { record: result.record ?? record, mergedFields: [] };
+    } catch (err) {
+      context.logger.warn('OCR fallback re-extraction skipped', {
+        documentId: document.id,
+        error: String(err),
+      });
+      return { record, mergedFields: [] };
+    }
+  }
 
   async execute(
     input: StructuredExtractionStageInput,
@@ -1414,9 +1472,13 @@ export class StructuredExtractionStageHandler
       const extractionService = getExtractionService();
       // BUG 5: Do NOT persist recruitment before DUPLICATE_CHECK runs.
       // Extract deterministically as an in-memory candidate carrying canonicalIdentityKey.
-      const record = await extractionService.extractRecruitment(document, context.correlationId, {
+      const primary = await extractionService.extractRecruitment(document, context.correlationId, {
         persist: false,
       });
+      const { record, mergedFields: ocrFallbackMergedFields } =
+        primary.overallStatus === 'REJECTED'
+          ? { record: primary, mergedFields: [] as string[] }
+          : await this.applyOcrFallback(primary, document, context, input?.buffer);
 
       const output: StructuredExtractionStageOutput = {
         ...record,
@@ -1439,6 +1501,7 @@ export class StructuredExtractionStageHandler
           canonicalIdentityKey: record.canonicalIdentityKey ?? null,
           extractionOverallStatus: record.overallStatus,
           persistedBeforeDedup: false,
+          ocrFallbackMergedFields,
         },
       };
     } catch (err) {
