@@ -14,7 +14,11 @@ import fs from 'node:fs';
  * Env:
  *   GOOGLE_INDEXING_ENABLED=true             opt-in (default off)
  *   GOOGLE_INDEXING_SA_JSON='{...}'          service-account key JSON, or
- *   GOOGLE_INDEXING_SA_FILE=/path/key.json   path to it
+ *   GOOGLE_INDEXING_SA_FILE=/path/key.json   path to it, or
+ *   GOOGLE_INDEXING_SA_FROM_WP=true          read the key the site's Instant Indexing plugin already holds,
+ *                                            via GET /wp-json/omnihub/v1/indexing-key (OmniHub meta plugin
+ *                                            >= 1.1.0, admin app password from OMNIHUB_WP_*). The key never
+ *                                            has to be copied onto the server.
  *   GOOGLE_INDEXING_DAILY_CAP=100            per-process daily cap (Google default quota is 200/day)
  * No new dependency: the RS256 JWT is signed with node:crypto.
  */
@@ -49,7 +53,43 @@ export interface GoogleIndexingClientOptions {
   dailyCap: number;
   fetchImpl?: FetchLike;
   now?: () => Date;
+  /** Lazy key source (e.g. WordPress) used when no serviceAccount was given. */
+  loadServiceAccount?: () => Promise<ServiceAccount | null>;
 }
+
+function parseServiceAccount(raw: unknown): ServiceAccount | null {
+  try {
+    const parsed = (typeof raw === 'string' ? JSON.parse(raw) : raw) as Partial<ServiceAccount> | null;
+    if (parsed && typeof parsed.client_email === 'string' && typeof parsed.private_key === 'string' && parsed.client_email && parsed.private_key) {
+      return { client_email: parsed.client_email, private_key: parsed.private_key };
+    }
+  } catch {
+    /* fall through */
+  }
+  return null;
+}
+
+/** Fetch the service account from the OmniHub meta plugin's admin-only REST route. */
+export function wordpressServiceAccountLoader(
+  env: Record<string, string | undefined>,
+  fetchImpl?: FetchLike,
+): (() => Promise<ServiceAccount | null>) | undefined {
+  const base = (env.OMNIHUB_WP_URL || '').trim().replace(/\/+$/, '');
+  const user = (env.OMNIHUB_WP_USERNAME || '').trim();
+  const pass = (env.OMNIHUB_WP_APP_PASSWORD || '').trim();
+  if (!base || !user || !pass) return undefined;
+  return async () => {
+    const f = fetchImpl ?? (globalThis.fetch as unknown as FetchLike);
+    const res = await (f as unknown as (u: string, i: { method: string; headers: Record<string, string> }) => ReturnType<FetchLike>)(
+      `${base}/wp-json/omnihub/v1/indexing-key`,
+      { method: 'GET', headers: { Authorization: `Basic ${Buffer.from(`${user}:${pass}`).toString('base64')}`, Accept: 'application/json' } },
+    );
+    if (!res.ok) throw new Error(`indexing-key fetch failed: HTTP ${res.status}`);
+    return parseServiceAccount(await res.json());
+  };
+}
+
+const KEY_RETRY_MS = 10 * 60 * 1000;
 
 function b64url(input: Buffer | string): string {
   return Buffer.from(input).toString('base64').replace(/=+$/, '').replace(/\+/g, '-').replace(/\//g, '_');
@@ -63,6 +103,7 @@ export class GoogleIndexingClient {
   private token: { value: string; expiresAt: number } | null = null;
   private day = '';
   private sentToday = 0;
+  private keyLoadedAt = 0;
 
   private readonly opts: GoogleIndexingClientOptions;
 
@@ -75,15 +116,31 @@ export class GoogleIndexingClient {
     let sa: ServiceAccount | null = null;
     try {
       const raw = env.GOOGLE_INDEXING_SA_JSON || (env.GOOGLE_INDEXING_SA_FILE ? fs.readFileSync(env.GOOGLE_INDEXING_SA_FILE, 'utf8') : '');
-      if (raw) {
-        const parsed = JSON.parse(raw) as Partial<ServiceAccount>;
-        if (parsed.client_email && parsed.private_key) sa = { client_email: parsed.client_email, private_key: parsed.private_key };
-      }
+      if (raw) sa = parseServiceAccount(raw);
     } catch {
       sa = null;
     }
+    const fromWp = /^(1|true|yes|on)$/i.test(env.GOOGLE_INDEXING_SA_FROM_WP || '');
     const cap = Number(env.GOOGLE_INDEXING_DAILY_CAP);
-    return new GoogleIndexingClient({ enabled, serviceAccount: sa, dailyCap: Number.isFinite(cap) && cap >= 0 ? cap : 100 });
+    return new GoogleIndexingClient({
+      enabled,
+      serviceAccount: sa,
+      dailyCap: Number.isFinite(cap) && cap >= 0 ? cap : 100,
+      loadServiceAccount: !sa && fromWp ? wordpressServiceAccountLoader(env) : undefined,
+    });
+  }
+
+  /** Resolve a lazily-sourced key once; on failure retry at most every 10 minutes. */
+  private async ensureServiceAccount(): Promise<void> {
+    if (this.opts.serviceAccount || !this.opts.loadServiceAccount) return;
+    const nowMs = this.now().getTime();
+    if (this.keyLoadedAt && nowMs - this.keyLoadedAt < KEY_RETRY_MS) return;
+    this.keyLoadedAt = nowMs;
+    try {
+      this.opts.serviceAccount = await this.opts.loadServiceAccount();
+    } catch {
+      this.opts.serviceAccount = null;
+    }
   }
 
   get configured(): boolean {
@@ -122,7 +179,11 @@ export class GoogleIndexingClient {
   }
 
   async notify(url: string, type: IndexingNotificationType = 'URL_UPDATED'): Promise<IndexingResult> {
-    if (!this.configured) return { status: 'DISABLED' };
+    if (this.opts.enabled) await this.ensureServiceAccount();
+    if (!this.configured) {
+      if (this.opts.enabled && this.opts.loadServiceAccount) return { status: 'FAILED', error: 'service account key not available from WordPress' };
+      return { status: 'DISABLED' };
+    }
     const day = todayKey(this.now());
     if (day !== this.day) {
       this.day = day;

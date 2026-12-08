@@ -10,7 +10,7 @@ import { createDefaultStructuredFields } from '../../src/backend/extraction/inde
 import type { StructuredRecruitmentData } from '../../src/backend/extraction/types.ts';
 import { buildWordPressJobContent } from '../../src/backend/wordpress/content-builder.ts';
 import { decideJobPosting, todayInIndia } from '../../src/backend/wordpress/job-posting-schema.ts';
-import { GoogleIndexingClient } from '../../src/backend/wordpress/google-indexing-client.ts';
+import { GoogleIndexingClient, wordpressServiceAccountLoader } from '../../src/backend/wordpress/google-indexing-client.ts';
 
 const NOW = new Date('2026-12-08T05:00:00Z'); // 10:30 IST
 
@@ -163,5 +163,53 @@ describe('GoogleIndexingClient', () => {
     const c2 = new GoogleIndexingClient({ enabled: true, serviceAccount: sa, dailyCap: 50, fetchImpl: fakeFetch([], 429) as never, now: () => NOW });
     assert.equal((await c2.notify('https://omnihubdaily.com/a/')).status, 'FAILED');
     assert.equal((await c2.notify('https://omnihubdaily.com/b/')).status, 'CAPPED');
+  });
+
+  it('loads the key lazily from WordPress, sends with it, and retries a failed load only after 10 min', async () => {
+    const calls: Array<{ url: string; body: string }> = [];
+    let loads = 0;
+    let fail = true;
+    let t = NOW.getTime();
+    const c = new GoogleIndexingClient({
+      enabled: true,
+      serviceAccount: null,
+      dailyCap: 10,
+      fetchImpl: fakeFetch(calls) as never,
+      now: () => new Date(t),
+      loadServiceAccount: async () => {
+        loads += 1;
+        if (fail) throw new Error('HTTP 404');
+        return sa;
+      },
+    });
+    assert.equal((await c.notify('https://omnihubdaily.com/a/')).status, 'FAILED');
+    fail = false;
+    assert.equal((await c.notify('https://omnihubdaily.com/b/')).status, 'FAILED');
+    assert.equal(loads, 1);
+    t += 11 * 60 * 1000;
+    assert.equal((await c.notify('https://omnihubdaily.com/c/')).status, 'SENT');
+    assert.equal((await c.notify('https://omnihubdaily.com/d/')).status, 'SENT');
+    assert.equal(loads, 2);
+  });
+
+  it('WordPress loader calls the admin route with basic auth and keeps only email + key', async () => {
+    const seen: Array<{ url: string; auth: string }> = [];
+    const f = async (url: string, init: { headers: Record<string, string> }) => {
+      seen.push({ url, auth: init.headers.Authorization });
+      return { ok: true, status: 200, json: async () => ({ ...sa, extra: 'x' }), text: async () => '' };
+    };
+    assert.equal(wordpressServiceAccountLoader({ OMNIHUB_WP_URL: 'https://omnihubdaily.com' }), undefined);
+    const load = wordpressServiceAccountLoader(
+      { OMNIHUB_WP_URL: 'https://omnihubdaily.com/', OMNIHUB_WP_USERNAME: 'u', OMNIHUB_WP_APP_PASSWORD: 'p w' },
+      f as never,
+    )!;
+    assert.deepEqual(await load(), sa);
+    assert.equal(seen[0].url, 'https://omnihubdaily.com/wp-json/omnihub/v1/indexing-key');
+    assert.equal(seen[0].auth, `Basic ${Buffer.from('u:p w').toString('base64')}`);
+  });
+
+  it('fromEnv uses WordPress only when opted in and no local key is set', async () => {
+    const env = { GOOGLE_INDEXING_ENABLED: 'true', OMNIHUB_WP_URL: 'https://omnihubdaily.com', OMNIHUB_WP_USERNAME: 'u', OMNIHUB_WP_APP_PASSWORD: 'p' };
+    assert.equal((await GoogleIndexingClient.fromEnv(env).notify('https://omnihubdaily.com/a/')).status, 'DISABLED');
   });
 });

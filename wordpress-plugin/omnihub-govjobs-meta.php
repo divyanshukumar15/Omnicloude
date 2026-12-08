@@ -3,7 +3,7 @@
  * Plugin Name: OmniHub GovJobs Publishing Meta
  * Description: Registers the OmniHub publishing identity post meta (REST-visible) and lets the publisher
  *              query posts by it, so re-runs update the existing post instead of creating duplicates.
- * Version:     1.0.0
+ * Version:     1.1.0
  * License:     Apache-2.0
  *
  * Install as a must-use plugin: copy this file to wp-content/mu-plugins/omnihub-govjobs-meta.php
@@ -76,3 +76,36 @@ add_filter('rest_post_query', function ($args, $request) {
     }
     return $args;
 }, 10, 2);
+
+
+/**
+ * Admin-only: hand the OmniHub publisher the Google service-account key that the Instant Indexing
+ * plugin already stores (option rank-math-options-instant-indexing / json_key), so the key never has
+ * to be copied onto the app server. Only client_email and private_key are returned.
+ */
+add_action('rest_api_init', function () {
+    register_rest_route('omnihub/v1', '/indexing-key', array(
+        'methods'             => 'GET',
+        'permission_callback' => function () {
+            return current_user_can('manage_options');
+        },
+        'callback'            => function () {
+            $settings = get_option('rank-math-options-instant-indexing', array());
+            $raw = is_array($settings) && !empty($settings['json_key']) ? $settings['json_key'] : '';
+            if (!$raw) {
+                $old = get_option('giapi_settings', array());
+                $raw = is_array($old) && !empty($old['json_key']) ? $old['json_key'] : '';
+            }
+            $key = $raw ? json_decode($raw, true) : null;
+            if (!is_array($key) || empty($key['client_email']) || empty($key['private_key'])) {
+                return new WP_Error('omnihub_no_indexing_key', 'No Google service-account key is saved in Instant Indexing.', array('status' => 404));
+            }
+            $response = rest_ensure_response(array(
+                'client_email' => $key['client_email'],
+                'private_key'  => $key['private_key'],
+            ));
+            $response->header('Cache-Control', 'no-store');
+            return $response;
+        },
+    ));
+});
