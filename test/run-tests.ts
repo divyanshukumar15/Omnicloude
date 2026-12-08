@@ -22,6 +22,7 @@ const testFiles = [
   path.resolve(import.meta.dirname, 'discovery/source-adapters.test.ts'),
   path.resolve(import.meta.dirname, 'worker/official-acquisition-worker.test.ts'),
   path.resolve(import.meta.dirname, 'wordpress/wordpress-publish.test.ts'),
+  path.resolve(import.meta.dirname, 'wordpress/ocr-fallback-idempotent-publish.test.ts'),
   path.resolve(import.meta.dirname, 'api/security-layer.test.ts'),
   path.resolve(import.meta.dirname, 'api/operations.test.ts'),
   path.resolve(import.meta.dirname, 'scheduler/scheduler-claim.test.ts'),
@@ -41,6 +42,9 @@ const testFiles = [
 // Fixtures use fixed 2026 calendar dates; disable the wall-clock freshness gate for the suite
 // (dedicated freshness tests pin GATE_REFERENCE_DATE / re-enable it explicitly).
 process.env.GATE_FRESHNESS ??= 'off';
+// The OCR re-extraction fallback is exercised with an injected mock provider in its own tests; keep the
+// default engine out of unrelated pipeline tests (no API spend, deterministic results).
+process.env.OCR_FALLBACK_REEXTRACTION ??= 'off';
 
 console.log('--- Running OmniHub GovJobs Automation AI Foundation Tests ---');
 
