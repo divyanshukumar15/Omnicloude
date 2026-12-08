@@ -43,6 +43,14 @@ type FetchLike = (url: string, init: { method: string; headers: Record<string, s
   text(): Promise<string>;
 }>;
 
+export interface GoogleIndexingClientOptions {
+  enabled: boolean;
+  serviceAccount: ServiceAccount | null;
+  dailyCap: number;
+  fetchImpl?: FetchLike;
+  now?: () => Date;
+}
+
 function b64url(input: Buffer | string): string {
   return Buffer.from(input).toString('base64').replace(/=+$/, '').replace(/\+/g, '-').replace(/\//g, '_');
 }
@@ -56,15 +64,11 @@ export class GoogleIndexingClient {
   private day = '';
   private sentToday = 0;
 
-  constructor(
-    private readonly opts: {
-      enabled: boolean;
-      serviceAccount: ServiceAccount | null;
-      dailyCap: number;
-      fetchImpl?: FetchLike;
-      now?: () => Date;
-    }
-  ) {}
+  private readonly opts: GoogleIndexingClientOptions;
+
+  constructor(opts: GoogleIndexingClientOptions) {
+    this.opts = opts;
+  }
 
   static fromEnv(env: Record<string, string | undefined> = process.env): GoogleIndexingClient {
     const enabled = /^(1|true|yes|on)$/i.test(env.GOOGLE_INDEXING_ENABLED || '');
