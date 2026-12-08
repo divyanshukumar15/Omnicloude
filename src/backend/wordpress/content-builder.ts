@@ -12,6 +12,7 @@ import type {
   WordPressIdentityInput,
 } from './types.ts';
 import type { StructuredRecruitmentData } from '../extraction/types.ts';
+import { decideJobPosting, jobPostingScriptTag } from './job-posting-schema.ts';
 
 function sanitizeSlugSegment(input: string, maxLen = 36): string {
   return (
@@ -352,12 +353,29 @@ export function buildWordPressJobContent(input: WordPressBuildContentInput): For
   const applyUrl = String(fields.official_application_url?.value || '').trim();
   let officialSite = '';
   try { officialSite = new URL(canonicalSourceUrl || officialNotificationUrl).origin; } catch { officialSite = ''; }
+  const jobPosting = decideJobPosting({
+    fields,
+    noticeCategory: input.noticeCategory,
+    sourceId: input.sourceId,
+    officialSite: officialSite || null,
+    isNoticeDoc,
+    now: input.now,
+  });
+  if (jobPosting.applicationsClosed) {
+    // Expired recruitment: keep the page, say it is closed, drop JobPosting (see job-posting-schema.ts).
+    htmlSections.splice(
+      3,
+      0,
+      `  <p class="omnihub-applications-closed"><strong>Applications Closed:</strong> is bharti ki last date (${escapeHtml(lastDate)}) nikal chuki hai. Aage ki update (admit card, result) ke liye official notification dekhein.</p>`
+    );
+  }
+
   const hasLast = !!fields.application_last_date?.value;
   const hasVac = fields.total_vacancies?.value !== null && fields.total_vacancies?.value !== undefined;
   const hasQual = !!fields.educational_qualification?.value;
   const hasAge = !!(ageMin || ageMax);
   const cleanTitle = recruitmentTitle.replace(/^\s*(?:subject|विषय)\s*[:\-–]+\s*[:\-–]*\s*/i, '');
-  if (!isNoticeDoc) {
+  if (!isNoticeDoc && !jobPosting.applicationsClosed) {
     const steps: string[] = [
       `Official website ${officialSite ? `<a href="${escapeHtml(officialSite)}" target="_blank" rel="noopener">${escapeHtml(officialSite.replace(/^https?:\/\//, ''))}</a>` : ''} par jaayein.`,
       `Official notification PDF dhyan se padhein aur eligibility check karein.`,
@@ -407,12 +425,13 @@ export function buildWordPressJobContent(input: WordPressBuildContentInput): For
     `  <table class="omnihub-links-table">`,
     `    <tbody>`,
     `      <tr><th>Official Notification PDF</th><td><a href="${escapeHtml(officialNotificationUrl)}" target="_blank" rel="noopener noreferrer">Download PDF</a></td></tr>`,
-    ...(applyUrl && applyUrl !== officialNotificationUrl ? [`      <tr><th>Apply Online</th><td><a href="${escapeHtml(applyUrl)}" target="_blank" rel="noopener noreferrer">Click Here</a></td></tr>`] : []),
+    ...(applyUrl && applyUrl !== officialNotificationUrl && !jobPosting.applicationsClosed ? [`      <tr><th>Apply Online</th><td><a href="${escapeHtml(applyUrl)}" target="_blank" rel="noopener noreferrer">Click Here</a></td></tr>`] : []),
     `      <tr><th>Official Website</th><td><a href="${escapeHtml(officialSite || canonicalSourceUrl)}" target="_blank" rel="noopener noreferrer">${escapeHtml((officialSite || canonicalSourceUrl).replace(/^https?:\/\//, ''))}</a></td></tr>`,
     `    </tbody>`,
     `  </table>`,
     `</article>`
   );
+  if (jobPosting.jsonLd) htmlSections.push(jobPostingScriptTag(jobPosting.jsonLd));
 
   const placeholderRe = /<(?:tr><th>[^<]*<\/th><td>|li><strong>[^<]*<\/strong>\s*)(?:As per Official Notification|Refer Official Notification|As per Official Rules|As per Government Pay Matrix|Not Specified)\s*<\/(?:td><\/tr|li)>/;
   const htmlContent = htmlSections.filter((l) => !placeholderRe.test(l.trim()))
@@ -463,5 +482,7 @@ export function buildWordPressJobContent(input: WordPressBuildContentInput): For
     canonicalSourceUrl,
     officialNotificationUrl,
     payloadHash,
+    hasJobPosting: Boolean(jobPosting.jsonLd),
+    jobPostingStatus: jobPosting.status,
   };
 }

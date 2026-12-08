@@ -23,6 +23,7 @@ const testFiles = [
   path.resolve(import.meta.dirname, 'worker/official-acquisition-worker.test.ts'),
   path.resolve(import.meta.dirname, 'wordpress/wordpress-publish.test.ts'),
   path.resolve(import.meta.dirname, 'wordpress/ocr-fallback-idempotent-publish.test.ts'),
+  path.resolve(import.meta.dirname, 'wordpress/job-posting-indexing.test.ts'),
   path.resolve(import.meta.dirname, 'api/security-layer.test.ts'),
   path.resolve(import.meta.dirname, 'api/operations.test.ts'),
   path.resolve(import.meta.dirname, 'scheduler/scheduler-claim.test.ts'),

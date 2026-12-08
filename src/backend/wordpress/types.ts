@@ -154,6 +154,9 @@ export interface FormattedWordPressJobPost {
   canonicalSourceUrl: string;
   officialNotificationUrl: string;
   payloadHash: string;
+  /** true when the post carries Google JobPosting JSON-LD (single open recruitment only). */
+  hasJobPosting?: boolean;
+  jobPostingStatus?: 'ELIGIBLE' | 'NOT_RECRUITMENT' | 'MULTI_POST' | 'MISSING_FIELDS' | 'EXPIRED';
 }
 
 export interface WordPressBuildContentInput {
@@ -169,6 +172,8 @@ export interface WordPressBuildContentInput {
   externalIdentityKeyOverride?: string | null;
   /** Corrigenda/addenda of this advertisement, rendered as an updates section on the ORIGINAL post. */
   corrigenda?: WordPressCorrigendumEntry[];
+  /** Clock override (tests); decides whether the last date has passed. */
+  now?: Date;
 }
 
 export interface WordPressReadinessReport {
