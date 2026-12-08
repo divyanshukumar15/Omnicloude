@@ -181,10 +181,33 @@ CREATE TABLE IF NOT EXISTS publishing_records (
   published_at TEXT,
   updated_at TEXT,
   payload_hash TEXT,
-  error_message TEXT
+  error_message TEXT,
+  -- v6: stable document identity (source + normalised advt no. + normalised source URL), never the PDF hash
+  document_identity_key TEXT,
+  advertisement_number_norm TEXT,
+  source_url_norm TEXT,
+  secondary_match_key TEXT,
+  content_hash TEXT,
+  evidence_hash TEXT,
+  published_fields_json TEXT,
+  review_status TEXT,
+  review_payload_json TEXT
 );
 
 CREATE INDEX IF NOT EXISTS idx_publishing_job ON publishing_records(job_id);
+
+-- v6: DB-level create claim so two workers (even in different processes) can never both create a post
+-- for the same document identity. A claim row is bound to the external post id once created.
+CREATE TABLE IF NOT EXISTS publishing_claims (
+  platform TEXT NOT NULL,
+  identity_key TEXT NOT NULL,
+  claim_owner TEXT NOT NULL,
+  claimed_at TEXT NOT NULL,
+  expires_at TEXT NOT NULL,
+  external_post_id TEXT,
+  publishing_record_id TEXT,
+  PRIMARY KEY (platform, identity_key)
+);
 
 -- 10. Audit Logs table: immutable audit trail for every pipeline transition
 CREATE TABLE IF NOT EXISTS audit_logs (

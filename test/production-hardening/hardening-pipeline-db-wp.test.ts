@@ -324,10 +324,10 @@ describe('Production Hardening Part 1: BUG 1, BUG 2, BUG 3, BUG 4, BUG 10, BUG 1
     const db = getDatabase();
     const repos = getRepositories();
 
-    // Schema version must be 5
+    // Schema version must be 6 (v6 = publishing document identity, claims and review state)
     const ver = db.prepare('SELECT MAX(version) as v FROM schema_migrations').get() as { v: number };
     assert.equal(ver.v, CURRENT_SCHEMA_VERSION);
-    assert.equal(ver.v, 5);
+    assert.equal(ver.v, 6);
 
     // 1. Atomic source_documents canonical URL convergence (ignores trailing slash/fragment/host case)
     const sd1 = repos.sourceDocuments.upsertCanonical({
