@@ -8,8 +8,10 @@ import type { ApplicationFeeStructure } from '../extraction/types.ts';
 import type {
   FormattedWordPressJobPost,
   WordPressBuildContentInput,
+  WordPressCorrigendumEntry,
   WordPressIdentityInput,
 } from './types.ts';
+import type { StructuredRecruitmentData } from '../extraction/types.ts';
 
 function sanitizeSlugSegment(input: string, maxLen = 36): string {
   return (
@@ -97,6 +99,43 @@ export function computeDeterministicExternalIdentity(input: WordPressIdentityInp
     externalIdentityKey,
     urlHash,
   };
+}
+
+const CORRIGENDUM_FIELD_LABELS: Record<string, string> = {
+  application_last_date: 'Application Last Date',
+  application_start_date: 'Application Start Date',
+  total_vacancies: 'Total Vacancies',
+  exam_date: 'Examination Date',
+  correction_last_date: 'Correction Last Date',
+  age_max: 'Maximum Age',
+  age_min: 'Minimum Age',
+};
+
+/**
+ * Applies the latest corrigendum value of each amended field onto a COPY of the original fields so the
+ * original post shows the revised values (the corrigendum section keeps the earlier values visible).
+ */
+export function applyCorrigendumOverrides(
+  fields: StructuredRecruitmentData,
+  corrigenda: WordPressCorrigendumEntry[]
+): StructuredRecruitmentData {
+  if (!corrigenda.length) return fields;
+  const copy = JSON.parse(JSON.stringify(fields)) as StructuredRecruitmentData;
+  const latest = new Map<string, WordPressCorrigendumEntry>();
+  for (const c of [...corrigenda].sort((a, b) => a.recordedAt.localeCompare(b.recordedAt))) {
+    latest.set(c.field, c);
+  }
+  for (const [field, c] of latest) {
+    const target = (copy as unknown as Record<string, { value: unknown; state: string } | undefined>)[field];
+    if (!target) continue;
+    if (field === 'total_vacancies' || field === 'age_min' || field === 'age_max') {
+      const n = Number(c.newValue);
+      if (Number.isFinite(n)) target.value = n;
+    } else {
+      target.value = c.newValue;
+    }
+  }
+  return copy;
 }
 
 function isoToIndian(x: string): string {
@@ -204,13 +243,15 @@ export function buildWordPressJobContent(input: WordPressBuildContentInput): For
       ''
   ).trim();
 
-  const { externalIdentityKey } = computeDeterministicExternalIdentity({
-    sourceId: input.sourceId,
-    recruitmentId: input.recruitmentId,
-    jobId: input.jobId,
-    canonicalSourceUrl,
-    officialNotificationUrl,
-  });
+  const externalIdentityKey =
+    input.externalIdentityKeyOverride?.trim() ||
+    computeDeterministicExternalIdentity({
+      sourceId: input.sourceId,
+      recruitmentId: input.recruitmentId,
+      jobId: input.jobId,
+      canonicalSourceUrl,
+      officialNotificationUrl,
+    }).externalIdentityKey;
 
   const postTitle = `${organization}: ${recruitmentTitle}${
     fields.advertisement_number?.value ? ` (${fields.advertisement_number.value})` : ''
@@ -340,6 +381,25 @@ export function buildWordPressJobContent(input: WordPressBuildContentInput): For
   if (officialSite) faq.push([`Official website kya hai?`, officialSite]);
   if (faq.length >= 2) {
     htmlSections.push(`  <h2>FAQ</h2>`, ...faq.map(([q, a]) => `  <p><strong>Q. ${escapeHtml(q)}</strong><br>Ans. ${escapeHtml(a)}</p>`));
+  }
+
+  const corrigenda = (input.corrigenda || []).filter((c) => c && c.newValue !== undefined && c.newValue !== null);
+  if (corrigenda.length > 0) {
+    const labelFor = (field: string): string =>
+      CORRIGENDUM_FIELD_LABELS[field] || field.replace(/_/g, ' ').replace(/\b\w/g, (m) => m.toUpperCase());
+    const fmt = (v: string | null | undefined): string => (v ? isoToIndian(String(v)) : '—');
+    htmlSections.push(
+      `  <h2>Corrigendum / Updates</h2>`,
+      `  <table class="omnihub-corrigendum-table">`,
+      `    <thead><tr><th>Field</th><th>Earlier</th><th>Revised</th><th>Type</th></tr></thead>`,
+      `    <tbody>`,
+      ...corrigenda.map(
+        (c) =>
+          `      <tr><td>${escapeHtml(labelFor(c.field))}</td><td>${escapeHtml(fmt(c.oldValue))}</td><td><strong>${escapeHtml(fmt(c.newValue))}</strong></td><td>${escapeHtml(c.amendmentType.replace(/_/g, ' '))}</td></tr>`
+      ),
+      `    </tbody>`,
+      `  </table>`
+    );
   }
 
   htmlSections.push(

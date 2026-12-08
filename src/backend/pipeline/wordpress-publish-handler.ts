@@ -6,7 +6,8 @@
 import crypto from 'node:crypto';
 import type { IPipelineStageHandler, PipelineContext, StageExecutionResult } from './contracts.ts';
 import type { PipelineStageName } from '../database/types.ts';
-import { getRepositories } from '../database/index.ts';
+import { getDatabase, getRepositories } from '../database/index.ts';
+import type { PublishingRecordEntity } from '../database/types.ts';
 import { PublishingGate } from '../publishing-gate/publishing-gate.ts';
 import type { PublishingEvaluationTarget } from '../publishing-gate/types.ts';
 import type { StructuredRecruitmentData } from '../extraction/types.ts';
@@ -14,9 +15,16 @@ import { createDefaultStructuredFields } from '../extraction/index.ts';
 import {
   WordPressClientError,
   WordPressRestClient,
+  applyCorrigendumOverrides,
   buildWordPressJobContent,
   computeDeterministicExternalIdentity,
+  computePublishingDocumentIdentity,
+  findFallbackChangesRequiringReview,
+  snapshotFieldValues,
+  type PublishingDocumentIdentity,
+  type ReviewRequiredChange,
   type VerifiedWordPressPost,
+  type WordPressCorrigendumEntry,
   type WordPressClientConfig,
   type WordPressMediaUploadInput,
   type WordPressPublishStatus,
@@ -62,6 +70,25 @@ async function withExternalIdentityLock<T>(lockKey: string, fn: () => Promise<T>
       activePublishLocks.delete(lockKey);
     }
   }
+}
+
+/** Advertisement number read from the listing, the PDF text layer, or the primary pass (not OCR/AI). */
+function isTrustedAdvertisementNumber(identity: PublishingDocumentIdentity): boolean {
+  return (
+    Boolean(identity.advertisementNumberNorm) &&
+    ['LISTING_METADATA', 'TEXT_LAYER', 'PRIMARY_PASS'].includes(identity.advertisementNumberProvenance)
+  );
+}
+
+/**
+ * DB claim keys guarding a create: always the document identity; the secondary org/title/last-date key
+ * only when the advt no. is untrusted (otherwise a different notice could be bound to this post).
+ */
+function createClaimKeys(identity: PublishingDocumentIdentity): Array<string | null> {
+  return [
+    identity.documentIdentityKey,
+    isTrustedAdvertisementNumber(identity) ? null : identity.secondaryMatchKey,
+  ];
 }
 
 export class WordPressPublishStageHandler
@@ -165,17 +192,35 @@ export class WordPressPublishStageHandler
       };
     }
 
-    // 3. Build deterministic external identity & structured HTML content
-    const formatted = buildWordPressJobContent({
+    // 3. Stable document identity (source + advt no. + source URL; PDF hash only for versioning),
+    //    corrigenda of this advertisement, and deterministic external identity & HTML content.
+    const identityContext = this.resolveIdentityContext(evalTarget, resolvedFields, officialNotificationUrl);
+    const identity = computePublishingDocumentIdentity({
       sourceId,
-      recruitmentId: evalTarget.recruitmentId,
-      jobId: entityJobId,
-      canonicalSourceUrl,
-      officialNotificationUrl,
       fields: resolvedFields,
-      categoryNames: input.categories,
-      noticeCategory: input.noticeCategory,
+      sourceUrl: identityContext.sourceUrl,
+      listingAdvertisementNumber: identityContext.listingAdvertisementNumber,
+      storedAdvertisementNumber: identityContext.storedAdvertisementNumber,
+      contentHash: identityContext.contentHash,
     });
+    const corrigenda = this.loadCorrigenda(evalTarget.recruitmentId);
+    const contentFields = applyCorrigendumOverrides(resolvedFields, corrigenda);
+
+    const buildContent = (externalIdentityKeyOverride?: string | null) =>
+      buildWordPressJobContent({
+        sourceId,
+        recruitmentId: evalTarget.recruitmentId,
+        jobId: entityJobId,
+        canonicalSourceUrl,
+        officialNotificationUrl,
+        fields: contentFields,
+        categoryNames: input.categories,
+        noticeCategory: input.noticeCategory,
+        externalIdentityKeyOverride,
+        corrigenda,
+      });
+    let formatted = buildContent();
+    const ownExternalIdentityKey = formatted.externalIdentityKey;
 
     const resolvedClientConfig =
       input?.clientConfig ??
@@ -188,9 +233,13 @@ export class WordPressPublishStageHandler
         ? rawDesiredStatus
         : client.getDefaultStatus();
 
-    const lockKey = `WORDPRESS:${formatted.externalIdentityKey}`;
+    // Serialise on the DOCUMENT identity (not the recruitment-derived key) so an OCR-misread advt no.
+    // that produced a different recruitment id still queues behind the original in this process.
+    const lockKey = `WORDPRESS:${identity.documentIdentityKey}`;
+    const claimOwner = `${context.jobId || entityJobId}:${crypto.randomUUID()}`;
 
     return withExternalIdentityLock(lockKey, async () => {
+      const acquiredClaims: string[] = [];
       try {
         // Validate URL & credentials before any network request
         client.validateConfiguration();
@@ -206,12 +255,18 @@ export class WordPressPublishStageHandler
           featuredMediaId = uploadedMedia.id;
         }
 
-        // 6. Re-check local DB and remote WordPress INSIDE the per-identity critical section
-        // so concurrent workers or retries after a lost response converge onto the single remote post.
-        const existingLocalRecord = repos.publishing.findByExternalIdentity(
-          'WORDPRESS',
-          formatted.externalIdentityKey
-        );
+        // 6. Re-check local DB and remote WordPress INSIDE the critical section so concurrent workers,
+        // retries after a lost response, OCR fallback re-runs and corrigenda converge onto ONE post.
+        const localMatch = this.findExistingLocalRecord(formatted.externalIdentityKey, identity);
+        let existingLocalRecord: PublishingRecordEntity | null = localMatch?.record ?? null;
+        let matchedVia: string | null = localMatch?.via ?? null;
+        if (
+          existingLocalRecord?.external_identity_key &&
+          existingLocalRecord.external_identity_key !== formatted.externalIdentityKey
+        ) {
+          formatted = buildContent(existingLocalRecord.external_identity_key);
+        }
+
         let existingRemotePost = await client.findPostByExternalIdentity(
           formatted.externalIdentityKey
         );
@@ -234,6 +289,92 @@ export class WordPressPublishStageHandler
           }
         }
 
+        // Remote identity-meta lookup (advt no. + source URL, document identity, org/title/last date).
+        if (!existingRemotePost) {
+          const metaMatch = await client.findPostByIdentityMeta({
+            documentIdentityKey: identity.documentIdentityKey,
+            advertisementNumberNorm: identity.advertisementNumberNorm || null,
+            sourceUrlNorm: identity.sourceUrlNorm || null,
+            secondaryMatchKey: isTrustedAdvertisementNumber(identity) ? null : identity.secondaryMatchKey,
+          });
+          if (metaMatch) {
+            existingRemotePost = metaMatch.post;
+            matchedVia = `REMOTE_${metaMatch.matchedBy}`;
+            if (metaMatch.externalIdentityKey !== formatted.externalIdentityKey) {
+              formatted = buildContent(metaMatch.externalIdentityKey);
+            }
+            existingLocalRecord =
+              repos.publishing.findByExternalIdentity('WORDPRESS', formatted.externalIdentityKey) ??
+              existingLocalRecord;
+          }
+        }
+
+        // A local match whose remote post no longer exists is stale: detach its identity columns so the
+        // fresh post can own this document identity, and fall back to our own external identity.
+        if (!existingRemotePost && existingLocalRecord && localMatch?.via !== 'EXTERNAL_IDENTITY') {
+          this.detachStaleIdentity(existingLocalRecord);
+          existingLocalRecord = repos.publishing.findByExternalIdentity('WORDPRESS', ownExternalIdentityKey);
+          formatted = buildContent();
+          matchedVia = null;
+        }
+
+        // 6b. DB-level create claim: two workers (even in different processes) can never both create.
+        if (!existingRemotePost) {
+          const claimKeys = createClaimKeys(identity).filter(
+            (k): k is string => Boolean(k)
+          );
+          for (const claimKey of claimKeys) {
+            const claimed = await this.claimOrResolve(client, claimKey, claimOwner);
+            if (claimed.outcome === 'ACQUIRED') {
+              acquiredClaims.push(claimKey);
+              continue;
+            }
+            if (claimed.outcome === 'BOUND') {
+              existingRemotePost = claimed.post;
+              matchedVia = `CLAIM_${claimKey === identity.documentIdentityKey ? 'DOCUMENT_IDENTITY' : 'SECONDARY'}`;
+              if (claimed.externalIdentityKey !== formatted.externalIdentityKey) {
+                formatted = buildContent(claimed.externalIdentityKey);
+              }
+              existingLocalRecord =
+                repos.publishing.findByExternalIdentity('WORDPRESS', formatted.externalIdentityKey) ??
+                existingLocalRecord;
+              break;
+            }
+            throw new WordPressClientError(
+              'WP_PUBLISH_IN_PROGRESS',
+              `Another worker is currently creating the WordPress post for document identity ${claimKey}; retry later`,
+              { retryable: true }
+            );
+          }
+        }
+
+        const writeInput = {
+          title: formatted.title,
+          content: formatted.htmlContent,
+          excerpt: formatted.excerpt,
+          status: desiredStatus,
+          slug: formatted.slug,
+          categories: categoryIds,
+          featuredMediaId,
+          externalIdentityKey: formatted.externalIdentityKey,
+          canonicalSourceUrl: formatted.canonicalSourceUrl,
+          officialNotificationUrl: formatted.officialNotificationUrl,
+          sourceId,
+          recruitmentId: evalTarget.recruitmentId,
+          jobId: entityJobId,
+          payloadHash: formatted.payloadHash,
+          identityMeta: {
+            documentIdentityKey: identity.documentIdentityKey,
+            advertisementNumber: identity.advertisementNumber,
+            advertisementNumberNorm: identity.advertisementNumberNorm,
+            sourcePdfUrl: identity.sourceUrl,
+            sourceUrlNorm: identity.sourceUrlNorm,
+            secondaryMatchKey: identity.secondaryMatchKey,
+            contentHash: identity.contentHash,
+            evidenceHash: identity.evidenceHash,
+          },
+        };
+
         let writtenPost: VerifiedWordPressPost;
         let operation: 'CREATED' | 'UPDATED' | 'NOOP_IDEMPOTENT';
 
@@ -250,46 +391,35 @@ export class WordPressPublishStageHandler
           writtenPost = existingRemotePost;
           operation = 'NOOP_IDEMPOTENT';
         } else if (existingRemotePost) {
-          // Post exists on WordPress for this deterministic external identity -> update existing post
-          writtenPost = await client.updatePost(existingRemotePost.postId, {
-            title: formatted.title,
-            content: formatted.htmlContent,
-            excerpt: formatted.excerpt,
-            status: desiredStatus,
-            slug: formatted.slug,
-            categories: categoryIds,
-            featuredMediaId,
-            externalIdentityKey: formatted.externalIdentityKey,
-            canonicalSourceUrl: formatted.canonicalSourceUrl,
-            officialNotificationUrl: formatted.officialNotificationUrl,
-            sourceId,
-            recruitmentId: evalTarget.recruitmentId,
-            jobId: entityJobId,
-            payloadHash: formatted.payloadHash,
-          });
+          // 6c. Never let OCR-fallback-derived values silently overwrite a LIVE post's non-empty fields.
+          const previousSnapshot = this.parseSnapshot(existingLocalRecord?.published_fields_json);
+          const reviewChanges =
+            existingRemotePost.status === 'publish' && !input.forceUpdate
+              ? findFallbackChangesRequiringReview(previousSnapshot, resolvedFields)
+              : [];
+          if (reviewChanges.length > 0 && existingLocalRecord) {
+            return this.holdForReview({
+              context,
+              record: existingLocalRecord,
+              post: existingRemotePost,
+              recruitmentId: evalTarget.recruitmentId,
+              changes: reviewChanges,
+              payloadHash: formatted.payloadHash,
+              externalIdentityKey: formatted.externalIdentityKey,
+              documentIdentityKey: identity.documentIdentityKey,
+            });
+          }
+
+          // Post exists on WordPress for this identity -> update existing post (never create)
+          writtenPost = await client.updatePost(existingRemotePost.postId, writeInput);
           operation = 'UPDATED';
         } else {
           // Create new post and strictly verify response
-          writtenPost = await client.createPost({
-            title: formatted.title,
-            content: formatted.htmlContent,
-            excerpt: formatted.excerpt,
-            status: desiredStatus,
-            slug: formatted.slug,
-            categories: categoryIds,
-            featuredMediaId,
-            externalIdentityKey: formatted.externalIdentityKey,
-            canonicalSourceUrl: formatted.canonicalSourceUrl,
-            officialNotificationUrl: formatted.officialNotificationUrl,
-            sourceId,
-            recruitmentId: evalTarget.recruitmentId,
-            jobId: entityJobId,
-            payloadHash: formatted.payloadHash,
-          });
+          writtenPost = await client.createPost(writeInput);
           operation = 'CREATED';
         }
 
-        // 6b. Explicit POST VERIFICATION step (GET /wp-json/wp/v2/posts/:id)
+        // 6d. Explicit POST VERIFICATION step (GET /wp-json/wp/v2/posts/:id)
         // Never mark PUBLISHED until the persisted post is verified for ID, status, slug, permalink, categories, and identity.
         const verifiedPost = await client.verifyPublishedPost({
           postId: writtenPost.postId,
@@ -299,7 +429,8 @@ export class WordPressPublishStageHandler
           expectedCategoryIds: categoryIds,
         });
 
-        // 7. Atomically upsert verified publishing record (DB unique index on (platform, external_identity_key))
+        // 7. Atomically upsert verified publishing record (DB unique index on (platform, external_identity_key)
+        //    and on (platform, document_identity_key))
         const persistedRecord = this.persistPublishingRecord({
           existingRecordId: existingLocalRecord?.id,
           jobId: entityJobId,
@@ -315,7 +446,21 @@ export class WordPressPublishStageHandler
           validationCheckPassed: 1,
           payloadHash: formatted.payloadHash,
           errorMessage: null,
+          identity,
+          publishedFieldsJson:
+            operation === 'NOOP_IDEMPOTENT' && existingLocalRecord?.published_fields_json
+              ? existingLocalRecord.published_fields_json
+              : JSON.stringify(snapshotFieldValues(resolvedFields)),
         });
+        if (operation !== 'NOOP_IDEMPOTENT' && persistedRecord.review_status === 'PENDING_REVIEW') {
+          repos.publishing.setReviewState(persistedRecord.id, null, null);
+        }
+        for (const claimKey of createClaimKeys(identity)) {
+          if (claimKey) {
+            repos.publishing.bindClaim('WORDPRESS', claimKey, String(verifiedPost.postId), persistedRecord.id);
+          }
+        }
+        acquiredClaims.length = 0;
 
         // Transition recruitment status to PUBLISH_READY if it existed in DB
         const existingRecruitment = repos.recruitments.findById(evalTarget.recruitmentId);
@@ -338,6 +483,10 @@ export class WordPressPublishStageHandler
             slug: verifiedPost.slug,
             permalink: verifiedPost.permalink,
             externalIdentityKey: verifiedPost.externalIdentityKey,
+            documentIdentityKey: identity.documentIdentityKey,
+            advertisementNumberProvenance: identity.advertisementNumberProvenance,
+            matchedExistingVia: matchedVia,
+            corrigendaCount: corrigenda.length,
             categories: resolvedCategories,
             postVerified: Boolean(verifiedPost.verifiedViaReadback),
             verifiedAt: verifiedPost.verifiedAt ?? null,
@@ -354,6 +503,8 @@ export class WordPressPublishStageHandler
             slug: verifiedPost.slug,
             permalink: verifiedPost.permalink,
             externalIdentityKey: verifiedPost.externalIdentityKey,
+            documentIdentityKey: identity.documentIdentityKey,
+            matchedExistingVia: matchedVia,
             categories: resolvedCategories,
             featuredMediaId: verifiedPost.featuredMediaId,
             canonicalSourceUrl: formatted.canonicalSourceUrl,
@@ -382,22 +533,27 @@ export class WordPressPublishStageHandler
           formatted.externalIdentityKey
         );
 
-        this.persistPublishingRecord({
-          existingRecordId: existingLocalRecord?.id,
-          jobId: entityJobId,
-          recruitmentId: evalTarget.recruitmentId,
-          externalIdentityKey: formatted.externalIdentityKey,
-          externalPostId: existingLocalRecord?.external_post_id ?? null,
-          permalink: existingLocalRecord?.permalink ?? null,
-          postStatus: desiredStatus,
-          categoriesJson: existingLocalRecord?.categories_json ?? null,
-          canonicalSourceUrl: formatted.canonicalSourceUrl,
-          officialPdfUrl: formatted.officialNotificationUrl,
-          publishStatus: 'FAILED',
-          validationCheckPassed: 1,
-          payloadHash: formatted.payloadHash,
-          errorMessage: `[${errorCode}] ${errorMessage}`,
-        });
+        // A concurrent creator owns the claim: leave its record untouched, just report retryable failure.
+        if (errorCode !== 'WP_PUBLISH_IN_PROGRESS' || !existingLocalRecord) {
+          this.persistPublishingRecord({
+            existingRecordId: existingLocalRecord?.id,
+            jobId: entityJobId,
+            recruitmentId: evalTarget.recruitmentId,
+            externalIdentityKey: formatted.externalIdentityKey,
+            externalPostId: existingLocalRecord?.external_post_id ?? null,
+            permalink: existingLocalRecord?.permalink ?? null,
+            postStatus: desiredStatus,
+            categoriesJson: existingLocalRecord?.categories_json ?? null,
+            canonicalSourceUrl: formatted.canonicalSourceUrl,
+            officialPdfUrl: formatted.officialNotificationUrl,
+            publishStatus: existingLocalRecord?.publish_status === 'PUBLISHED' && errorCode === 'WP_PUBLISH_IN_PROGRESS'
+              ? 'PUBLISHED'
+              : 'FAILED',
+            validationCheckPassed: 1,
+            payloadHash: formatted.payloadHash,
+            errorMessage: `[${errorCode}] ${errorMessage}`,
+          });
+        }
 
         context.auditService.record({
           correlationId: context.correlationId,
@@ -411,6 +567,7 @@ export class WordPressPublishStageHandler
             errorCode,
             errorMessage,
             externalIdentityKey: formatted.externalIdentityKey,
+            documentIdentityKey: identity.documentIdentityKey,
           },
         });
 
@@ -423,8 +580,212 @@ export class WordPressPublishStageHandler
             externalIdentityKey: formatted.externalIdentityKey,
           },
         };
+      } finally {
+        for (const claimKey of acquiredClaims) {
+          repos.publishing.releaseClaim('WORDPRESS', claimKey, claimOwner);
+        }
       }
     });
+  }
+
+  /**
+   * Local lookup order: external identity -> document identity -> advt no. + source URL ->
+   * secondary (org + title + last date). Only rows that already point at a WordPress post are adopted
+   * through the non-primary keys.
+   */
+  private findExistingLocalRecord(
+    externalIdentityKey: string,
+    identity: PublishingDocumentIdentity
+  ): { record: PublishingRecordEntity; via: string } | null {
+    const repos = getRepositories();
+    const byExternal = repos.publishing.findByExternalIdentity('WORDPRESS', externalIdentityKey);
+    if (byExternal?.external_post_id) return { record: byExternal, via: 'EXTERNAL_IDENTITY' };
+
+    const byDocument = repos.publishing.findByDocumentIdentity('WORDPRESS', identity.documentIdentityKey);
+    if (byDocument?.external_post_id) return { record: byDocument, via: 'DOCUMENT_IDENTITY' };
+
+    if (identity.sourceUrlNorm) {
+      const byAdvtUrl = repos.publishing.findByAdvertisementAndSourceUrl(
+        'WORDPRESS',
+        identity.advertisementNumberNorm,
+        identity.sourceUrlNorm
+      );
+      if (byAdvtUrl.length > 0) return { record: byAdvtUrl[0], via: 'ADVT_AND_SOURCE_URL' };
+    }
+
+    // Secondary (org + title + last date) only when our advt no. is untrusted (OCR/AI/missing) or the
+    // stored row had none: two notices with trusted, different advt numbers are never merged.
+    if (identity.secondaryMatchKey) {
+      const bySecondary = repos.publishing
+        .findBySecondaryMatchKey('WORDPRESS', identity.secondaryMatchKey)
+        .filter((r) => !isTrustedAdvertisementNumber(identity) || !r.advertisement_number_norm);
+      if (bySecondary.length === 1) return { record: bySecondary[0], via: 'SECONDARY_ORG_TITLE_LAST_DATE' };
+    }
+
+    return byExternal ? { record: byExternal, via: 'EXTERNAL_IDENTITY' } : null;
+  }
+
+  private detachStaleIdentity(record: PublishingRecordEntity): void {
+    const repos = getRepositories();
+    repos.publishing.update(record.id, {
+      document_identity_key: null,
+      secondary_match_key: null,
+      advertisement_number_norm: null,
+      source_url_norm: null,
+    });
+  }
+
+  /**
+   * Takes the DB create-claim for one identity key. A claim already bound to a post id is resolved by
+   * reading that post; if the post was deleted the stale binding is dropped and the claim retried once.
+   */
+  private async claimOrResolve(
+    client: WordPressRestClient,
+    claimKey: string,
+    owner: string
+  ): Promise<
+    | { outcome: 'ACQUIRED' }
+    | { outcome: 'HELD' }
+    | { outcome: 'BOUND'; post: VerifiedWordPressPost; externalIdentityKey: string }
+  > {
+    const repos = getRepositories();
+    const ttlMs = Number(process.env.WP_PUBLISH_CLAIM_TTL_MS || 120000);
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const claimed = repos.publishing.claimIdentity({ platform: 'WORDPRESS', identityKey: claimKey, owner, ttlMs });
+      if (claimed.outcome !== 'BOUND') return { outcome: claimed.outcome };
+      const postId = Number(claimed.claim.external_post_id);
+      const resolved = Number.isInteger(postId) && postId > 0 ? await client.readPostIdentity(postId) : null;
+      if (resolved) {
+        return { outcome: 'BOUND', post: resolved.post, externalIdentityKey: resolved.externalIdentityKey };
+      }
+      // Bound post no longer exists remotely: drop the stale binding and claim afresh.
+      getDatabase()
+        .prepare('DELETE FROM publishing_claims WHERE platform = ? AND identity_key = ? AND external_post_id = ?')
+        .run('WORDPRESS', claimKey, claimed.claim.external_post_id);
+    }
+    return { outcome: 'HELD' };
+  }
+
+  private holdForReview(params: {
+    context: PipelineContext;
+    record: PublishingRecordEntity;
+    post: VerifiedWordPressPost;
+    recruitmentId: string;
+    changes: ReviewRequiredChange[];
+    payloadHash: string;
+    externalIdentityKey: string;
+    documentIdentityKey: string;
+  }): StageExecutionResult {
+    const repos = getRepositories();
+    repos.publishing.setReviewState(
+      params.record.id,
+      'PENDING_REVIEW',
+      JSON.stringify({
+        reason: 'OCR_FALLBACK_CHANGES_ON_PUBLISHED_POST',
+        changes: params.changes,
+        proposedPayloadHash: params.payloadHash,
+        heldAt: new Date().toISOString(),
+      })
+    );
+    params.context.auditService.record({
+      correlationId: params.context.correlationId,
+      actor: 'WORDPRESS_PUBLISH_HANDLER',
+      action: 'WORDPRESS_UPDATE_HELD_FOR_REVIEW',
+      entityType: 'RECRUITMENT',
+      entityId: params.recruitmentId,
+      stage: this.stageName,
+      status: 'INFO',
+      details: {
+        publishingRecordId: params.record.id,
+        wpPostId: params.post.postId,
+        externalIdentityKey: params.externalIdentityKey,
+        documentIdentityKey: params.documentIdentityKey,
+        fields: params.changes.map((c) => c.field),
+      },
+    });
+    return {
+      success: true,
+      output: {
+        publishingRecordId: params.record.id,
+        wpPostId: params.post.postId,
+        wpStatus: params.post.status,
+        permalink: params.post.permalink,
+        externalIdentityKey: params.externalIdentityKey,
+        documentIdentityKey: params.documentIdentityKey,
+        operation: 'HELD_FOR_REVIEW',
+        reviewRequiredFields: params.changes.map((c) => c.field),
+      },
+      auditDetails: {
+        wpPostId: params.post.postId,
+        operation: 'HELD_FOR_REVIEW',
+      },
+    };
+  }
+
+  private parseSnapshot(json: string | null | undefined): Record<string, unknown> | null {
+    if (!json) return null;
+    try {
+      const parsed = JSON.parse(json);
+      return parsed && typeof parsed === 'object' ? (parsed as Record<string, unknown>) : null;
+    } catch {
+      return null;
+    }
+  }
+
+  private loadCorrigenda(recruitmentId: string): WordPressCorrigendumEntry[] {
+    const repos = getRepositories();
+    return repos.corrigendumAssociations.listByOriginalRecruitment(recruitmentId).map((c) => ({
+      field: c.updated_field,
+      oldValue: c.old_value,
+      newValue: c.new_value,
+      amendmentType: c.amendment_type,
+      effectiveDate: c.effective_date,
+      evidence: c.evidence_snippet,
+      recordedAt: c.created_at,
+    }));
+  }
+
+  /**
+   * Identity inputs come from the stored document / adapter listing, never from AI- or OCR-extracted
+   * URLs: source URL = document canonical URL, listing advt no. = source_documents.metadata_json.
+   */
+  private resolveIdentityContext(
+    target: PublishingEvaluationTarget,
+    fields: StructuredRecruitmentData,
+    officialNotificationUrl: string
+  ): {
+    sourceUrl: string;
+    listingAdvertisementNumber: string | null;
+    storedAdvertisementNumber: string | null;
+    contentHash: string | null;
+  } {
+    const repos = getRepositories();
+    const doc = target.documentId ? repos.documents.findById(target.documentId) : null;
+    let listingAdvertisementNumber: string | null = null;
+    if (doc?.source_document_id) {
+      const srcDoc = repos.sourceDocuments.findById(doc.source_document_id);
+      if (srcDoc?.metadata_json) {
+        try {
+          const meta = JSON.parse(srcDoc.metadata_json) as { advertisementNumber?: unknown };
+          if (typeof meta.advertisementNumber === 'string' && meta.advertisementNumber.trim()) {
+            listingAdvertisementNumber = meta.advertisementNumber.trim();
+          }
+        } catch {
+          // Malformed listing metadata is ignored; text-layer identity is used instead.
+        }
+      }
+    }
+    const recruitment = repos.recruitments.findById(target.recruitmentId);
+    return {
+      sourceUrl:
+        doc?.canonical_url ||
+        doc?.source_url ||
+        officialNotificationUrl ||
+        String(fields.official_notification_url?.value || ''),
+      listingAdvertisementNumber,
+      storedAdvertisementNumber: recruitment?.notification_number ?? target.notificationNumber ?? null,
+      contentHash: doc?.sha256_hash ?? null,
+    };
   }
 
   private resolveEvaluationTarget(
@@ -608,9 +969,20 @@ export class WordPressPublishStageHandler
     validationCheckPassed: number;
     payloadHash: string | null;
     errorMessage: string | null;
+    identity?: PublishingDocumentIdentity;
+    publishedFieldsJson?: string | null;
   }) {
     const repos = getRepositories();
     const now = new Date().toISOString();
+
+    // Defensive: if some OTHER row still claims this document identity (legacy/stale), detach it so the
+    // unique (platform, document_identity_key) index keeps exactly one owner: the row being written.
+    if (params.identity) {
+      const holder = repos.publishing.findByDocumentIdentity('WORDPRESS', params.identity.documentIdentityKey);
+      if (holder && holder.external_identity_key !== params.externalIdentityKey) {
+        this.detachStaleIdentity(holder);
+      }
+    }
 
     return repos.publishing.upsertByExternalIdentity({
       id: params.existingRecordId || `pub-${crypto.randomUUID()}`,
@@ -630,6 +1002,13 @@ export class WordPressPublishStageHandler
       updated_at: now,
       payload_hash: params.payloadHash,
       error_message: params.errorMessage,
+      document_identity_key: params.identity?.documentIdentityKey ?? null,
+      advertisement_number_norm: params.identity ? params.identity.advertisementNumberNorm : null,
+      source_url_norm: params.identity ? params.identity.sourceUrlNorm : null,
+      secondary_match_key: params.identity?.secondaryMatchKey ?? null,
+      content_hash: params.identity?.contentHash ?? null,
+      evidence_hash: params.identity?.evidenceHash ?? null,
+      published_fields_json: params.publishedFieldsJson ?? null,
     });
   }
 }

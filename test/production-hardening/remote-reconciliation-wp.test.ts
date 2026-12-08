@@ -658,8 +658,15 @@ describe('Production Hardening: Remote Acquisition E2E (BUG 2), WordPress Readba
         targetEntityId: 'rec-bug8-wp-02',
         initialStage: 'WORDPRESS_PUBLISH',
       });
+      // A genuinely different notice (different advt no. + title): with v6 document identity the same
+      // advt/URL would correctly converge onto post 700 instead of creating a second post.
+      const distinctTarget = JSON.parse(
+        JSON.stringify(buildTarget('rec-bug8-wp-02'))
+          .replaceAll('SSC/WP/2026', 'SSC/WP/2027')
+          .replaceAll('Combined Graduate Level', 'Combined Higher Secondary Level')
+      ) as PublishingEvaluationTarget;
       const resFail = await handler.execute(
-        { target: buildTarget('rec-bug8-wp-02'), categories: ['Latest Jobs'] },
+        { target: distinctTarget, categories: ['Latest Jobs'] },
         makeContext(jobFail.job_id)
       );
       assert.equal(resFail.success, false);
