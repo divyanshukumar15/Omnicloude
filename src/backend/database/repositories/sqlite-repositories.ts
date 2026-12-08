@@ -1205,11 +1205,18 @@ export class SqliteDocumentRepository implements IDocumentRepository {
     }
   }
 
+  /**
+   * Atomically swaps a document's pages: the DELETE and the re-insert commit together or not at all,
+   * so a crash mid-way can never leave a document with zero or partial pages.
+   * Nests safely (SAVEPOINT) when called inside an outer transaction.
+   */
   replacePages(documentId: string, pages: Omit<DocumentPageEntity, 'created_at'>[]): void {
-    this.db.prepare('DELETE FROM document_pages WHERE document_id = ?').run(documentId);
-    if (pages.length > 0) {
-      this.savePages(pages);
-    }
+    runInSqliteTransaction(this.db, () => {
+      this.db.prepare('DELETE FROM document_pages WHERE document_id = ?').run(documentId);
+      if (pages.length > 0) {
+        this.savePages(pages);
+      }
+    });
   }
 
   getPages(documentId: string): DocumentPageEntity[] {

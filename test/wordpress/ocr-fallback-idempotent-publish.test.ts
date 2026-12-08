@@ -18,6 +18,7 @@ import { logger } from '../../src/backend/config/logger.ts';
 import { createDefaultStructuredFields } from '../../src/backend/extraction/index.ts';
 import type { ExtractedField, StructuredRecruitmentData } from '../../src/backend/extraction/types.ts';
 import { mergeOcrFallbackFields } from '../../src/backend/extraction/ocr-fallback-merge.ts';
+import { OCR_FALLBACK_PAGE_MARKER, stripOcrFallbackText } from '../../src/backend/extraction/ocr-fallback-text.ts';
 import type { PublishingEvaluationTarget } from '../../src/backend/publishing-gate/types.ts';
 import { PublishingGate } from '../../src/backend/publishing-gate/publishing-gate.ts';
 import type { PipelineContext } from '../../src/backend/pipeline/contracts.ts';
@@ -730,6 +731,33 @@ describe('OCR fallback re-extraction + idempotent WordPress publishing (v6 docum
       if (prev.d === undefined) delete process.env.GATE_REFERENCE_DATE;
       else process.env.GATE_REFERENCE_DATE = prev.d;
     }
+  });
+
+  it('replacePages is atomic: a failed re-insert rolls back the delete (no half-updated document)', () => {
+    const repos = getRepositories();
+    const before = repos.documents.getPages(DOC_ID);
+    assert.ok(before.length > 0, 'fixture document must have pages');
+    const dupId = crypto.randomUUID();
+    const bad = [1, 2].map((n) => ({
+      id: dupId, // same primary key twice -> second insert fails mid-way
+      document_id: DOC_ID,
+      page_number: n,
+      char_count: 3,
+      extracted_text: 'new',
+      extraction_method: 'OCR',
+      is_scanned: 1,
+      quality_score: null,
+    }));
+    assert.throws(() => repos.documents.replacePages(DOC_ID, bad));
+    const after = repos.documents.getPages(DOC_ID);
+    assert.deepEqual(after.map((p) => p.extracted_text), before.map((p) => p.extracted_text));
+  });
+
+  it('stripOcrFallbackText keeps only the original text layer (OCR block never leaks into similarity/search)', () => {
+    const original = 'Advertisement No. 01/2026 Last date 30-12-2026';
+    const combined = `${original}\n\n${OCR_FALLBACK_PAGE_MARKER}\nAdvertisernent No. O1/2026 Last date 30-12-2O26`;
+    assert.equal(stripOcrFallbackText(combined), original);
+    assert.equal(stripOcrFallbackText(original), original);
   });
 
   it(`migrates a v5 database to v${CURRENT_SCHEMA_VERSION} (identity columns, claims table, unique index)`, () => {

@@ -4,7 +4,9 @@
  */
 
 import crypto from 'node:crypto';
-import { getRepositories, type RepositoryContainer } from '../database/index.ts';
+import { getRepositories, getDatabase, type RepositoryContainer } from '../database/index.ts';
+import { runInSqliteTransaction } from '../database/connection.ts';
+import { OCR_FALLBACK_PAGE_MARKER, stripOcrFallbackText } from '../extraction/ocr-fallback-text.ts';
 import type { NormalizedDocument, NormalizedPage } from '../ingestion/types.ts';
 import type { OCRProvider } from '../ingestion/ocr/types.ts';
 import { OcrOrchestrator } from '../ingestion/ocr/ocr-orchestrator.ts';
@@ -68,7 +70,7 @@ export interface OcrFallbackAttemptMarker {
   mergedFields: string[];
 }
 
-export const OCR_FALLBACK_PAGE_MARKER = '[OCR_FALLBACK_TEXT]';
+export { OCR_FALLBACK_PAGE_MARKER, stripOcrFallbackText };
 
 export function isOcrFallbackEnabled(): boolean {
   return (process.env.OCR_FALLBACK_REEXTRACTION || 'on').toLowerCase() !== 'off';
@@ -254,7 +256,7 @@ export class OcrFallbackReextractionService {
     const augmentedPages = [...new Set([...textByPage.keys(), ...ocrPages.map((p) => p.pageNumber)])]
       .sort((a, b) => a - b)
       .map((pageNumber) => {
-        const original = stripPreviousFallbackText(textByPage.get(pageNumber) ?? '');
+        const original = stripOcrFallbackText(textByPage.get(pageNumber) ?? '');
         const ocrText = ocrPages.find((p) => p.pageNumber === pageNumber)?.text;
         return {
           pageNumber,
@@ -277,27 +279,6 @@ export class OcrFallbackReextractionService {
       return { ...base, outcome: 'NO_IMPROVEMENT', rejectedFields: mergeResult.rejected };
     }
 
-    // Persist augmented page text onto the SAME stored document (keeps evidence verifiable downstream).
-    if (dbDoc) {
-      const byNumber = new Map(storedPages.map((p) => [p.page_number, p]));
-      repos.documents.replacePages(
-        document.id,
-        augmentedPages.map((p) => {
-          const prev = byNumber.get(p.pageNumber);
-          return {
-            id: crypto.randomUUID(),
-            document_id: document.id,
-            page_number: p.pageNumber,
-            char_count: p.extractedText.length,
-            extracted_text: p.extractedText,
-            extraction_method: prev?.extraction_method ?? 'DIRECT_TEXT',
-            is_scanned: prev?.is_scanned ?? 0,
-            quality_score: prev?.quality_score ?? null,
-          };
-        })
-      );
-    }
-
     const marker: OcrFallbackAttemptMarker = {
       attemptedAt: new Date().toISOString(),
       contentHash: document.checksumSha256 || null,
@@ -312,9 +293,32 @@ export class OcrFallbackReextractionService {
       ocrFallback: marker,
     };
 
-    if (params.persistRecruitment) {
-      this.persistImprovedRecruitment(repos, improved, mergeResult.merged, params.correlationId);
-    }
+    // Page text swap + recruitment update commit as ONE transaction: a failure in between can no
+    // longer leave the document with OCR text but the recruitment un-improved (or vice versa).
+    runInSqliteTransaction(getDatabase(), () => {
+      if (dbDoc) {
+        const byNumber = new Map(storedPages.map((p) => [p.page_number, p]));
+        repos.documents.replacePages(
+          document.id,
+          augmentedPages.map((p) => {
+            const prev = byNumber.get(p.pageNumber);
+            return {
+              id: crypto.randomUUID(),
+              document_id: document.id,
+              page_number: p.pageNumber,
+              char_count: p.extractedText.length,
+              extracted_text: p.extractedText,
+              extraction_method: prev?.extraction_method ?? 'DIRECT_TEXT',
+              is_scanned: prev?.is_scanned ?? 0,
+              quality_score: prev?.quality_score ?? null,
+            };
+          })
+        );
+      }
+      if (params.persistRecruitment) {
+        this.persistImprovedRecruitment(repos, improved, mergeResult.merged, params.correlationId);
+      }
+    });
 
     getAuditService().record({
       correlationId: params.correlationId,
@@ -405,7 +409,3 @@ export class OcrFallbackReextractionService {
   }
 }
 
-function stripPreviousFallbackText(text: string): string {
-  const idx = text.indexOf(`\n\n${OCR_FALLBACK_PAGE_MARKER}\n`);
-  return idx >= 0 ? text.slice(0, idx) : text;
-}
