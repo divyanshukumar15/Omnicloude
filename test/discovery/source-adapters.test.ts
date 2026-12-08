@@ -76,6 +76,29 @@ import {
   UPSSSC_SNAPSHOTS,
 } from './fixtures/source-snapshots.ts';
 
+
+/** BPSC bpsc.bihar.gov.in WordPress admin-ajax advertisement listing (fetch_category_data) fixture. */
+const BPSC_AJAX_LISTING_JSON = JSON.stringify({
+  success: true,
+  data: {
+    posts: [
+      {
+        category: 'advertisement',
+        subcategory: 'recruitment',
+        fields: {
+          home_advertisement_no: '(Advt. No. 12/2026)',
+          home_subject_details: 'For the post of Assistant Engineer (Civil) under Road Construction Department',
+          home_view_download:
+            '<a href="https://bpsc.bihar.gov.in/wp-content/uploads/2026/05/Advt-12-2026-AE-Civil.pdf" target="_blank">Advertisement</a>',
+        },
+      },
+    ],
+  },
+});
+
+/** BPSC moved to bpsc.bihar.gov.in (WordPress admin-ajax listing) and its adapter is 2.0.0. */
+const EXPECTED_ADAPTER_VERSION = (sourceId: string): string => (sourceId === 'IN-BIHAR-BPSC' ? '2.0.0' : '1.3.0');
+
 describe('Real Live Discovery Hardening — Production-Grade Source Adapters', () => {
   before(() => {
     initDatabase({ path: ':memory:', forceNew: true });
@@ -508,11 +531,11 @@ Official Website: https://upsc.gov.in
   });
 
   describe('10. Source-Specific Live Adapter Intelligence & Evidence Completeness', () => {
-    it('verifies all 7 adapters are upgraded to version 1.3.0', () => {
+    it('verifies all 7 adapters are upgraded to version 1.3.0 (BPSC 2.0.0 after the admin-ajax portal move)', () => {
       const allAdapters = sourceRegistry.getAll();
       assert.equal(allAdapters.length, 7);
       for (const a of allAdapters) {
-        assert.equal(a.adapterVersion, '1.3.0', `${a.sourceId} must be at version 1.3.0`);
+        assert.equal(a.adapterVersion, EXPECTED_ADAPTER_VERSION(a.sourceId), `${a.sourceId} adapter version`);
       }
     });
 
@@ -607,7 +630,7 @@ Official Website: https://upsc.gov.in
         // 9. paginationObserved
         assert.ok(typeof item.paginationObserved === 'boolean');
         // 10. adapterVersion
-        assert.equal(item.adapterVersion, '1.3.0');
+        assert.equal(item.adapterVersion, EXPECTED_ADAPTER_VERSION(item.sourceId));
         // 11. status (PASS, FAIL, INCONCLUSIVE)
         assert.ok(item.status === 'PASS' || item.status === 'FAIL' || item.status === 'INCONCLUSIVE');
         // 12. reason
@@ -617,11 +640,11 @@ Official Website: https://upsc.gov.in
   });
 
   describe('11. Source Endpoint Registry & Multi-Stage Endpoint Verification', () => {
-    it('verifies all 7 adapters are upgraded to version 1.3.0', () => {
+    it('verifies all 7 adapters are upgraded to version 1.3.0 (BPSC 2.0.0 after the admin-ajax portal move)', () => {
       const allAdapters = sourceRegistry.getAll();
       assert.equal(allAdapters.length, 7);
       for (const a of allAdapters) {
-        assert.equal(a.adapterVersion, '1.3.0', `${a.sourceId} must be at version 1.3.0`);
+        assert.equal(a.adapterVersion, EXPECTED_ADAPTER_VERSION(a.sourceId), `${a.sourceId} adapter version`);
       }
     });
 
@@ -642,7 +665,7 @@ Official Website: https://upsc.gov.in
         const primary = endpoints[0];
         assert.equal(primary.endpointPriority, 1);
         assert.equal(primary.enabled, true);
-        assert.equal(primary.adapterVersion, '1.3.0');
+        assert.equal(primary.adapterVersion, EXPECTED_ADAPTER_VERSION(sourceId));
       }
     });
 
@@ -663,8 +686,8 @@ Official Website: https://upsc.gov.in
 
       const bpsc = sourceRegistry.get('IN-BIHAR-BPSC')!;
       assert.deepEqual(bpsc.getFallbackEndpoints(), [
-        'https://bpsc.bih.nic.in',
-        'https://bpsc.bih.nic.in/NoticeHeader.htm',
+        'https://bpsc.bihar.gov.in/wp-admin/admin-ajax.php?action=fetch_category_data&category=advertisement&subcategory=all&year=all&page=1&post_per_page=50&page_group=home',
+        'https://bpsc.bihar.gov.in',
       ]);
     });
 
@@ -1772,6 +1795,12 @@ Official Website: https://upsc.gov.in
             return new Response(RRB_SNAPSHOTS.normalListing, {
               status: 200,
               headers: { 'content-type': 'text/html; charset=utf-8' },
+            });
+          }
+          if (url.includes('bpsc.bihar.gov.in/wp-admin/admin-ajax.php')) {
+            return new Response(BPSC_AJAX_LISTING_JSON, {
+              status: 200,
+              headers: { 'content-type': 'application/json; charset=utf-8' },
             });
           }
           if (url.includes('bpsc.bih.nic.in')) {
@@ -3387,7 +3416,13 @@ Official Website: https://upsc.gov.in
             ep.documentFlow === 'LISTING_TO_DOCUMENT' ||
               ep.documentFlow === 'LISTING_TO_DETAIL_TO_DOCUMENT'
           );
-          assert.equal(ep.active, true);
+          // Only the retired legacy BPSC portal (bpsc.bih.nic.in) may be audited as inactive.
+          if (!ep.active) {
+            assert.equal(sId, 'IN-BIHAR-BPSC');
+            assert.ok(ep.endpointUrl.includes('bpsc.bih.nic.in'), 'only the retired BPSC endpoint may be inactive');
+          } else {
+            assert.equal(ep.active, true);
+          }
           assert.equal(isOfficialDomain(ep.endpointUrl, sId).allowed, true);
         }
       }
@@ -3949,9 +3984,9 @@ Official Website: https://upsc.gov.in
               headers: { 'content-type': 'text/html' },
             });
           }
-          if (url.includes('bpsc.bih.nic.in')) {
+          if (url.includes('bpsc.bih.nic.in') || url.includes('bpsc.bihar.gov.in')) {
             const causeErr = Object.assign(
-              new Error('Connect Timeout Error (attempted address: bpsc.bih.nic.in:443, timeout: 15000ms)'),
+              new Error('Connect Timeout Error (attempted address: bpsc.bihar.gov.in:443, timeout: 15000ms)'),
               { name: 'ConnectTimeoutError', code: 'UND_ERR_CONNECT_TIMEOUT' }
             );
             throw new TypeError('fetch failed', { cause: causeErr });

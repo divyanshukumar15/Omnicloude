@@ -264,13 +264,19 @@ export class GateRules {
     }
 
     // Freshness: never publish an advertisement whose last date has passed, or a notice tied to an old year.
-    const todayIst = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
+    // GATE_FRESHNESS=off disables the wall-clock checks (the test runner sets it so fixed-date fixtures
+    // do not start failing as the calendar moves on); GATE_REFERENCE_DATE=YYYY-MM-DD pins "today".
+    const freshnessEnabled = (process.env.GATE_FRESHNESS || 'on').toLowerCase() !== 'off';
+    const pinnedToday = String(process.env.GATE_REFERENCE_DATE || '').trim();
+    const todayIst = /^\d{4}-\d{2}-\d{2}$/.test(pinnedToday)
+      ? pinnedToday
+      : new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
     const lastDate = String((f as any).application_last_date?.value || '');
-    if (/^\d{4}-\d{2}-\d{2}$/.test(lastDate) && lastDate < todayIst) {
+    if (freshnessEnabled && /^\d{4}-\d{2}-\d{2}$/.test(lastDate) && lastDate < todayIst) {
       failures.push('APPLICATION_LAST_DATE_MISSING' as CriticalFailureCode);
       reasons.push(`EXPIRED: application last date ${lastDate} is before ${todayIst}`);
     }
-    if (looksLikeNotice) {
+    if (looksLikeNotice && freshnessEnabled) {
       const yr = Number(todayIst.slice(0, 4));
       const blob = `${titleText} ${String((f as any).advertisement_number?.value || '')}`;
       const years = (blob.match(/20\d\d/g) || []).map(Number);

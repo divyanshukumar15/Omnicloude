@@ -38,6 +38,10 @@ const testFiles = [
 ];
 
 
+// Fixtures use fixed 2026 calendar dates; disable the wall-clock freshness gate for the suite
+// (dedicated freshness tests pin GATE_REFERENCE_DATE / re-enable it explicitly).
+process.env.GATE_FRESHNESS ??= 'off';
+
 console.log('--- Running OmniHub GovJobs Automation AI Foundation Tests ---');
 
 const testStream = run({
