@@ -255,6 +255,30 @@ export interface IPublishingRecordRepository {
   findByExternalIdentity(platform: string, externalIdentityKey: string): PublishingRecordEntity | null;
   findByExternalPostId(platform: string, externalPostId: string): PublishingRecordEntity | null;
   listRecent(limit?: number): PublishingRecordEntity[];
+  /** v6: stable document identity lookups (advt no. + source URL, then org + title + last date). */
+  findByDocumentIdentity(platform: string, documentIdentityKey: string): PublishingRecordEntity | null;
+  findByAdvertisementAndSourceUrl(
+    platform: string,
+    advertisementNumberNorm: string,
+    sourceUrlNorm: string
+  ): PublishingRecordEntity[];
+  findBySecondaryMatchKey(platform: string, secondaryMatchKey: string): PublishingRecordEntity[];
+  setReviewState(
+    id: string,
+    reviewStatus: import('../types.ts').PublishingReviewStatus | null,
+    reviewPayloadJson: string | null
+  ): PublishingRecordEntity | null;
+  /** v6: DB-level create claim (cross-process race guard). */
+  claimIdentity(params: {
+    platform: string;
+    identityKey: string;
+    owner: string;
+    ttlMs: number;
+    nowIso?: string;
+  }): { outcome: 'ACQUIRED' | 'BOUND' | 'HELD'; claim: import('../types.ts').PublishingClaimEntity };
+  bindClaim(platform: string, identityKey: string, externalPostId: string, publishingRecordId: string | null): void;
+  releaseClaim(platform: string, identityKey: string, owner: string): void;
+  getClaim(platform: string, identityKey: string): import('../types.ts').PublishingClaimEntity | null;
 }
 
 export interface IExtractionAuditRepository {

@@ -38,6 +38,8 @@ export interface FieldEvidence {
   model_version?: string;
   quality_score?: number;
   timestamp?: string;
+  /** Set when the value was merged in by the OCR re-extraction fallback (never by the primary pass). */
+  derived_by?: 'OCR_FALLBACK';
 
   // Backwards compatibility aliases
   documentId?: string;

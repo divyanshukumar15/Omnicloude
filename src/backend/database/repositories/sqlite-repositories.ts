@@ -17,6 +17,8 @@ import type {
   ProcessingJobEntity,
   DeduplicationRecordEntity,
   PublishingRecordEntity,
+  PublishingClaimEntity,
+  PublishingReviewStatus,
   AuditLogEntity,
   ExtractionAuditEntity,
   CorrigendumAssociationEntity,
@@ -1203,11 +1205,18 @@ export class SqliteDocumentRepository implements IDocumentRepository {
     }
   }
 
+  /**
+   * Atomically swaps a document's pages: the DELETE and the re-insert commit together or not at all,
+   * so a crash mid-way can never leave a document with zero or partial pages.
+   * Nests safely (SAVEPOINT) when called inside an outer transaction.
+   */
   replacePages(documentId: string, pages: Omit<DocumentPageEntity, 'created_at'>[]): void {
-    this.db.prepare('DELETE FROM document_pages WHERE document_id = ?').run(documentId);
-    if (pages.length > 0) {
-      this.savePages(pages);
-    }
+    runInSqliteTransaction(this.db, () => {
+      this.db.prepare('DELETE FROM document_pages WHERE document_id = ?').run(documentId);
+      if (pages.length > 0) {
+        this.savePages(pages);
+      }
+    });
   }
 
   getPages(documentId: string): DocumentPageEntity[] {
@@ -1445,6 +1454,66 @@ export class SqliteDeduplicationRepository implements IDeduplicationRecordReposi
   }
 }
 
+const PUBLISHING_COLUMNS = [
+  'id',
+  'job_id',
+  'recruitment_id',
+  'platform',
+  'external_post_id',
+  'external_identity_key',
+  'permalink',
+  'post_status',
+  'categories_json',
+  'canonical_source_url',
+  'official_pdf_url',
+  'publish_status',
+  'validation_check_passed',
+  'published_at',
+  'updated_at',
+  'payload_hash',
+  'error_message',
+  'document_identity_key',
+  'advertisement_number_norm',
+  'source_url_norm',
+  'secondary_match_key',
+  'content_hash',
+  'evidence_hash',
+  'published_fields_json',
+  'review_status',
+  'review_payload_json',
+] as const;
+
+function publishingRowValues(record: PublishingRecordEntity, now: string): Array<string | number | null> {
+  return [
+    record.id,
+    record.job_id,
+    record.recruitment_id ?? null,
+    record.platform,
+    record.external_post_id ?? null,
+    record.external_identity_key?.trim() || null,
+    record.permalink ?? null,
+    record.post_status ?? null,
+    record.categories_json ?? null,
+    record.canonical_source_url ?? null,
+    record.official_pdf_url ?? null,
+    record.publish_status,
+    record.validation_check_passed,
+    record.published_at ?? null,
+    now,
+    record.payload_hash ?? null,
+    record.error_message ?? null,
+    record.document_identity_key?.trim() || null,
+    record.advertisement_number_norm ?? null,
+    record.source_url_norm ?? null,
+    record.secondary_match_key ?? null,
+    record.content_hash ?? null,
+    record.evidence_hash ?? null,
+    record.published_fields_json ?? null,
+    record.review_status ?? null,
+    record.review_payload_json ?? null,
+  ];
+}
+
 export class SqlitePublishingRepository implements IPublishingRecordRepository {
   private db: DatabaseSync;
 
@@ -1455,32 +1524,10 @@ export class SqlitePublishingRepository implements IPublishingRecordRepository {
   create(record: PublishingRecordEntity): PublishingRecordEntity {
     const now = record.updated_at ?? new Date().toISOString();
     const stmt = this.db.prepare(`
-      INSERT INTO publishing_records (
-        id, job_id, recruitment_id, platform, external_post_id, external_identity_key,
-        permalink, post_status, categories_json, canonical_source_url, official_pdf_url,
-        publish_status, validation_check_passed, published_at, updated_at, payload_hash, error_message
-      )
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      INSERT INTO publishing_records (${PUBLISHING_COLUMNS.join(', ')})
+      VALUES (${PUBLISHING_COLUMNS.map(() => '?').join(', ')})
     `);
-    stmt.run(
-      record.id,
-      record.job_id,
-      record.recruitment_id ?? null,
-      record.platform,
-      record.external_post_id ?? null,
-      record.external_identity_key ?? null,
-      record.permalink ?? null,
-      record.post_status ?? null,
-      record.categories_json ?? null,
-      record.canonical_source_url ?? null,
-      record.official_pdf_url ?? null,
-      record.publish_status,
-      record.validation_check_passed,
-      record.published_at ?? null,
-      now,
-      record.payload_hash ?? null,
-      record.error_message ?? null
-    );
+    stmt.run(...publishingRowValues(record, now));
     return { ...record, updated_at: now };
   }
 
@@ -1493,12 +1540,8 @@ export class SqlitePublishingRepository implements IPublishingRecordRepository {
     const now = record.updated_at ?? new Date().toISOString();
     return runInSqliteTransaction(this.db, () => {
       const stmt = this.db.prepare(`
-        INSERT INTO publishing_records (
-          id, job_id, recruitment_id, platform, external_post_id, external_identity_key,
-          permalink, post_status, categories_json, canonical_source_url, official_pdf_url,
-          publish_status, validation_check_passed, published_at, updated_at, payload_hash, error_message
-        )
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        INSERT INTO publishing_records (${PUBLISHING_COLUMNS.join(', ')})
+        VALUES (${PUBLISHING_COLUMNS.map(() => '?').join(', ')})
         ON CONFLICT(platform, external_identity_key)
         WHERE external_identity_key IS NOT NULL AND TRIM(external_identity_key) != ''
         DO UPDATE SET
@@ -1515,27 +1558,18 @@ export class SqlitePublishingRepository implements IPublishingRecordRepository {
           published_at = COALESCE(excluded.published_at, publishing_records.published_at),
           updated_at = excluded.updated_at,
           payload_hash = COALESCE(excluded.payload_hash, publishing_records.payload_hash),
-          error_message = excluded.error_message
+          error_message = excluded.error_message,
+          document_identity_key = COALESCE(publishing_records.document_identity_key, excluded.document_identity_key),
+          advertisement_number_norm = COALESCE(publishing_records.advertisement_number_norm, excluded.advertisement_number_norm),
+          source_url_norm = COALESCE(publishing_records.source_url_norm, excluded.source_url_norm),
+          secondary_match_key = COALESCE(publishing_records.secondary_match_key, excluded.secondary_match_key),
+          content_hash = COALESCE(excluded.content_hash, publishing_records.content_hash),
+          evidence_hash = COALESCE(excluded.evidence_hash, publishing_records.evidence_hash),
+          published_fields_json = COALESCE(excluded.published_fields_json, publishing_records.published_fields_json),
+          review_status = COALESCE(excluded.review_status, publishing_records.review_status),
+          review_payload_json = COALESCE(excluded.review_payload_json, publishing_records.review_payload_json)
       `);
-      stmt.run(
-        record.id,
-        record.job_id,
-        record.recruitment_id ?? null,
-        record.platform,
-        record.external_post_id ?? null,
-        identityKey,
-        record.permalink ?? null,
-        record.post_status ?? null,
-        record.categories_json ?? null,
-        record.canonical_source_url ?? null,
-        record.official_pdf_url ?? null,
-        record.publish_status,
-        record.validation_check_passed,
-        record.published_at ?? null,
-        now,
-        record.payload_hash ?? null,
-        record.error_message ?? null
-      );
+      stmt.run(...publishingRowValues({ ...record, external_identity_key: identityKey }, now));
 
       const resolved = this.findByExternalIdentity(record.platform, identityKey);
       if (!resolved) {
@@ -1559,34 +1593,135 @@ export class SqlitePublishingRepository implements IPublishingRecordRepository {
       updated_at: now,
     };
 
-    const stmt = this.db.prepare(`
-      UPDATE publishing_records
-      SET job_id = ?, recruitment_id = ?, platform = ?, external_post_id = ?,
-          external_identity_key = ?, permalink = ?, post_status = ?, categories_json = ?,
-          canonical_source_url = ?, official_pdf_url = ?, publish_status = ?,
-          validation_check_passed = ?, published_at = ?, updated_at = ?, payload_hash = ?, error_message = ?
-      WHERE id = ?
-    `);
-    stmt.run(
-      merged.job_id,
-      merged.recruitment_id ?? null,
-      merged.platform,
-      merged.external_post_id ?? null,
-      merged.external_identity_key ?? null,
-      merged.permalink ?? null,
-      merged.post_status ?? null,
-      merged.categories_json ?? null,
-      merged.canonical_source_url ?? null,
-      merged.official_pdf_url ?? null,
-      merged.publish_status,
-      merged.validation_check_passed,
-      merged.published_at ?? null,
-      merged.updated_at ?? now,
-      merged.payload_hash ?? null,
-      merged.error_message ?? null,
-      id
-    );
+    const assignments = PUBLISHING_COLUMNS.filter((c) => c !== 'id').map((c) => `${c} = ?`);
+    const values = publishingRowValues(merged, merged.updated_at ?? now).slice(1);
+    this.db
+      .prepare(`UPDATE publishing_records SET ${assignments.join(', ')} WHERE id = ?`)
+      .run(...values, id);
     return merged;
+  }
+
+  setReviewState(
+    id: string,
+    reviewStatus: PublishingReviewStatus | null,
+    reviewPayloadJson: string | null
+  ): PublishingRecordEntity | null {
+    this.db
+      .prepare('UPDATE publishing_records SET review_status = ?, review_payload_json = ?, updated_at = ? WHERE id = ?')
+      .run(reviewStatus, reviewPayloadJson, new Date().toISOString(), id);
+    return this.findById(id);
+  }
+
+  findByDocumentIdentity(platform: string, documentIdentityKey: string): PublishingRecordEntity | null {
+    const row = this.db
+      .prepare(
+        'SELECT * FROM publishing_records WHERE platform = ? AND document_identity_key = ? ORDER BY updated_at DESC LIMIT 1'
+      )
+      .get(platform, documentIdentityKey) as unknown as PublishingRecordEntity | undefined;
+    return row ?? null;
+  }
+
+  findByAdvertisementAndSourceUrl(
+    platform: string,
+    advertisementNumberNorm: string,
+    sourceUrlNorm: string
+  ): PublishingRecordEntity[] {
+    return this.db
+      .prepare(
+        `SELECT * FROM publishing_records
+         WHERE platform = ? AND source_url_norm = ?
+           AND (advertisement_number_norm = ? OR ? = '' OR COALESCE(advertisement_number_norm, '') = '')
+           AND external_post_id IS NOT NULL
+         ORDER BY CASE WHEN advertisement_number_norm = ? THEN 0 ELSE 1 END, updated_at DESC`
+      )
+      .all(platform, sourceUrlNorm, advertisementNumberNorm, advertisementNumberNorm, advertisementNumberNorm) as unknown as PublishingRecordEntity[];
+  }
+
+  findBySecondaryMatchKey(platform: string, secondaryMatchKey: string): PublishingRecordEntity[] {
+    return this.db
+      .prepare(
+        `SELECT * FROM publishing_records
+         WHERE platform = ? AND secondary_match_key = ? AND external_post_id IS NOT NULL
+         ORDER BY updated_at DESC`
+      )
+      .all(platform, secondaryMatchKey) as unknown as PublishingRecordEntity[];
+  }
+
+  /**
+   * Atomically claims the right to CREATE a post for `identityKey` (BEGIN IMMEDIATE serialises
+   * concurrent writers across processes sharing the SQLite file).
+   * - ACQUIRED: caller owns the claim and may create.
+   * - BOUND: a post already exists for this identity (externalPostId) -> caller must update it.
+   * - HELD: another live worker is creating right now -> caller must back off and retry later.
+   */
+  claimIdentity(params: {
+    platform: string;
+    identityKey: string;
+    owner: string;
+    ttlMs: number;
+    nowIso?: string;
+  }): { outcome: 'ACQUIRED' | 'BOUND' | 'HELD'; claim: PublishingClaimEntity } {
+    const now = params.nowIso ?? new Date().toISOString();
+    const expires = new Date(Date.parse(now) + params.ttlMs).toISOString();
+    return runInSqliteTransaction(this.db, () => {
+      this.db
+        .prepare(
+          `INSERT OR IGNORE INTO publishing_claims
+             (platform, identity_key, claim_owner, claimed_at, expires_at, external_post_id, publishing_record_id)
+           VALUES (?, ?, ?, ?, ?, NULL, NULL)`
+        )
+        .run(params.platform, params.identityKey, params.owner, now, expires);
+      let claim = this.getClaim(params.platform, params.identityKey)!;
+      if (claim.external_post_id) {
+        return { outcome: 'BOUND' as const, claim };
+      }
+      if (claim.claim_owner === params.owner) {
+        return { outcome: 'ACQUIRED' as const, claim };
+      }
+      if (claim.expires_at <= now) {
+        // Stale claim from a crashed worker: take it over (conditional on it still being stale).
+        this.db
+          .prepare(
+            `UPDATE publishing_claims SET claim_owner = ?, claimed_at = ?, expires_at = ?
+             WHERE platform = ? AND identity_key = ? AND external_post_id IS NULL AND expires_at <= ?`
+          )
+          .run(params.owner, now, expires, params.platform, params.identityKey, now);
+        claim = this.getClaim(params.platform, params.identityKey)!;
+        if (claim.claim_owner === params.owner) {
+          return { outcome: 'ACQUIRED' as const, claim };
+        }
+      }
+      return { outcome: 'HELD' as const, claim };
+    });
+  }
+
+  bindClaim(platform: string, identityKey: string, externalPostId: string, publishingRecordId: string | null): void {
+    const now = new Date().toISOString();
+    this.db
+      .prepare(
+        `INSERT INTO publishing_claims
+           (platform, identity_key, claim_owner, claimed_at, expires_at, external_post_id, publishing_record_id)
+         VALUES (?, ?, 'BOUND', ?, ?, ?, ?)
+         ON CONFLICT(platform, identity_key) DO UPDATE SET
+           external_post_id = excluded.external_post_id,
+           publishing_record_id = COALESCE(excluded.publishing_record_id, publishing_claims.publishing_record_id)`
+      )
+      .run(platform, identityKey, now, now, externalPostId, publishingRecordId);
+  }
+
+  releaseClaim(platform: string, identityKey: string, owner: string): void {
+    this.db
+      .prepare(
+        'DELETE FROM publishing_claims WHERE platform = ? AND identity_key = ? AND claim_owner = ? AND external_post_id IS NULL'
+      )
+      .run(platform, identityKey, owner);
+  }
+
+  getClaim(platform: string, identityKey: string): PublishingClaimEntity | null {
+    const row = this.db
+      .prepare('SELECT * FROM publishing_claims WHERE platform = ? AND identity_key = ?')
+      .get(platform, identityKey) as unknown as PublishingClaimEntity | undefined;
+    return row ?? null;
   }
 
   findById(id: string): PublishingRecordEntity | null {

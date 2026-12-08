@@ -771,14 +771,15 @@ describe('Official Acquisition Worker — Real HTTP Integration & Security Suite
           headers: { 'content-type': 'application/pdf' },
         });
       }
-      return new Response(BPSC_SNAPSHOTS.normalListing, {
+      return new Response(BSSC_SNAPSHOTS.normalListing, {
         status: 200,
         headers: { 'content-type': 'text/html; charset=utf-8' },
       });
     };
 
     try {
-      const autoFallbackExec = await executor.execute('IN-BIHAR-BPSC', {
+      // BSSC (GET listing): BPSC's admin-ajax listing is POST-only and always runs locally.
+      const autoFallbackExec = await executor.execute('IN-BIHAR-BSSC', {
         verificationMode: 'LIVE',
         runnerMode: 'AUTO',
         remoteRunner: deadWorkerRunner,

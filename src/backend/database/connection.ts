@@ -12,7 +12,7 @@ import { logger } from '../config/logger.ts';
 let dbInstance: DatabaseSync | null = null;
 let currentDbPath: string | null = null;
 
-export const CURRENT_SCHEMA_VERSION = 5;
+export const CURRENT_SCHEMA_VERSION = 6;
 
 export interface DatabaseInitOptions {
   path?: string;
@@ -153,6 +153,7 @@ export function initDatabase(options: DatabaseInitOptions = {}): DatabaseSync {
     ensureSourceDiscoveryRunsMigration(db);
     ensureSourceDocumentsDedupeMigration(db);
     ensureDocumentsSha256DedupeMigration(db);
+    ensurePublishingIdentityMigration(db);
 
     const now = new Date().toISOString();
     db.prepare(
@@ -169,9 +170,12 @@ export function initDatabase(options: DatabaseInitOptions = {}): DatabaseSync {
     ).run(4, 'partial_failed_reconciliation_and_canonical_recruitment_identity', now);
     db.prepare(
       'INSERT OR IGNORE INTO schema_migrations (version, name, applied_at) VALUES (?, ?, ?)'
+    ).run(5, 'db_level_document_and_publishing_dedupe_with_legacy_reconciliation', now);
+    db.prepare(
+      'INSERT OR IGNORE INTO schema_migrations (version, name, applied_at) VALUES (?, ?, ?)'
     ).run(
       CURRENT_SCHEMA_VERSION,
-      'db_level_document_and_publishing_dedupe_with_legacy_reconciliation',
+      'publishing_document_identity_claims_and_review_state',
       now
     );
     db.exec(`PRAGMA user_version = ${CURRENT_SCHEMA_VERSION};`);
@@ -398,6 +402,55 @@ function ensureRecruitmentsCanonicalIdentityMigration(db: DatabaseSync): void {
   db.exec(`
     CREATE UNIQUE INDEX IF NOT EXISTS idx_recruitments_canonical_identity
     ON recruitments(canonical_identity_key) WHERE canonical_identity_key IS NOT NULL;
+  `);
+}
+
+/**
+ * v6: stable publishing identity columns, review state, and the publishing_claims table.
+ * Legacy rows keep NULL identity columns (they are matched by external_identity_key as before), so
+ * the partial unique index can be created without reconciliation.
+ */
+function ensurePublishingIdentityMigration(db: DatabaseSync): void {
+  const columns = db
+    .prepare("PRAGMA table_info('publishing_records')")
+    .all() as Array<{ name: string }>;
+  const existingCols = new Set(columns.map((c) => c.name));
+
+  const requiredColumns: Array<[string, string]> = [
+    ['document_identity_key', 'TEXT'],
+    ['advertisement_number_norm', 'TEXT'],
+    ['source_url_norm', 'TEXT'],
+    ['secondary_match_key', 'TEXT'],
+    ['content_hash', 'TEXT'],
+    ['evidence_hash', 'TEXT'],
+    ['published_fields_json', 'TEXT'],
+    ['review_status', 'TEXT'],
+    ['review_payload_json', 'TEXT'],
+  ];
+  for (const [colName, colType] of requiredColumns) {
+    if (!existingCols.has(colName)) {
+      db.exec(`ALTER TABLE publishing_records ADD COLUMN ${colName} ${colType};`);
+    }
+  }
+
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS publishing_claims (
+      platform TEXT NOT NULL,
+      identity_key TEXT NOT NULL,
+      claim_owner TEXT NOT NULL,
+      claimed_at TEXT NOT NULL,
+      expires_at TEXT NOT NULL,
+      external_post_id TEXT,
+      publishing_record_id TEXT,
+      PRIMARY KEY (platform, identity_key)
+    );
+    CREATE UNIQUE INDEX IF NOT EXISTS idx_publishing_document_identity
+      ON publishing_records(platform, document_identity_key)
+      WHERE document_identity_key IS NOT NULL AND TRIM(document_identity_key) != '';
+    CREATE INDEX IF NOT EXISTS idx_publishing_advt_url
+      ON publishing_records(platform, advertisement_number_norm, source_url_norm);
+    CREATE INDEX IF NOT EXISTS idx_publishing_secondary_match
+      ON publishing_records(platform, secondary_match_key);
   `);
 }
 

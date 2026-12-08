@@ -12,6 +12,7 @@ import type {
 } from './types.ts';
 import { MultiLevelSimilarityEngine } from './similarity-engine.ts';
 import { getRepositories } from '../database/index.ts';
+import { stripOcrFallbackText } from '../extraction/ocr-fallback-text.ts';
 import { getAuditService } from '../audit/index.ts';
 import { logger } from '../config/logger.ts';
 
@@ -54,7 +55,9 @@ export class DeduplicationService {
       let fullText = '';
       if (rec.document_id) {
         const pages = repos.documents.getPages(rec.document_id);
-        fullText = pages.map((p) => p.extracted_text).join(' ');
+        // Similarity uses the original text layer only; appended OCR-fallback text would add
+        // duplicate/conflicting content and skew matching.
+        fullText = pages.map((p) => stripOcrFallbackText(p.extracted_text)).join(' ');
       }
 
       candidates.push({

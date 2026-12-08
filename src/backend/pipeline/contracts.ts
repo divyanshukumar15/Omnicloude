@@ -235,6 +235,8 @@ export interface StructuredExtractionStageInput {
   document?: NormalizedDocument;
   documentId?: string;
   sourceId?: string;
+  /** Optional PDF bytes for the OCR re-extraction fallback (otherwise loaded from durable storage). */
+  buffer?: Buffer;
 }
 
 export interface StructuredExtractionStageOutput extends StructuredRecruitmentRecord {

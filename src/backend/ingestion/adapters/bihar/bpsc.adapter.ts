@@ -4,7 +4,7 @@
  */
 
 import { BaseSourceAdapter } from '../base-adapter.ts';
-import { validateTargetUrl } from '../../../security/url-security.ts';
+import { resolveRunnerMode } from '../../discovery/acquisition-runner.ts';
 import type { NormalizedNotice, DiscoveredDocumentLink } from '../../discovery/types.ts';
 import {
   extractAdvertisementNumber,
@@ -47,59 +47,34 @@ export class BpscSourceAdapter extends BaseSourceAdapter {
     if (!targetUrl.includes('/wp-admin/admin-ajax.php')) {
       return super.fetchWithRetry(targetUrl, options);
     }
+    // admin-ajax only answers POST: send the query string as the form body, but through the base
+    // adapter's hardened fetch (SSRF/DNS checks, manual redirects, 401/403/404 classification, retry
+    // diagnostics) instead of a bare fetch() that would follow redirects to internal hosts.
+    // Explicit remote acquisition (RUNNER_MODE=REMOTE / preferRemote / injected runner) is honoured:
+    // the worker replays the listing URL itself, so keep the runner path and its error semantics.
+    if (
+      resolveRunnerMode(options?.runnerMode) === 'REMOTE' ||
+      options?.preferRemote ||
+      (options?.acquisitionRunner && resolveRunnerMode(options?.runnerMode) !== 'AUTO')
+    ) {
+      return super.fetchWithRetry(targetUrl, options);
+    }
     const u = new URL(targetUrl);
     const endpoint = `${u.origin}${u.pathname}`;
-    await validateTargetUrl(endpoint, { allowHttp: false });
     const body = new URLSearchParams();
     u.searchParams.forEach((v, k) => body.append(k, v));
-    const timeoutMs = Math.min(Math.max(options?.timeoutMs ?? 20000, 5000), 30000);
-    const maxRetries = Math.min(options?.maxRetries ?? 2, 3);
-    const retryReasons: string[] = [];
-    let lastErr: Error | null = null;
-    const started = Date.now();
-    for (let attempt = 0; attempt <= maxRetries; attempt++) {
-      try {
-        const res = await fetch(endpoint, {
-          method: 'POST',
-          signal: AbortSignal.timeout(timeoutMs),
-          headers: {
-            'User-Agent':
-              'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36 OmniHub-GovJobs/1.1',
-            Accept: 'application/json, text/javascript, */*; q=0.01',
-            'Content-Type': 'application/x-www-form-urlencoded; charset=UTF-8',
-            'X-Requested-With': 'XMLHttpRequest',
-            Referer: 'https://bpsc.bihar.gov.in/advertisement/',
-          },
-          body: body.toString(),
-        });
-        const text = await res.text();
-        if (res.status >= 500 && attempt < maxRetries) {
-          retryReasons.push(`HTTP_${res.status}`);
-          continue;
-        }
-        return {
-          status: res.status,
-          text,
-          finalUrl: targetUrl,
-          attemptsUsed: attempt + 1,
-          retriesUsed: attempt,
-          retryReasons,
-          retryDiagnostics: [],
-          contentType: res.headers.get('content-type') || 'application/json',
-          redirectChain: [targetUrl],
-          responseBytes: Buffer.byteLength(text, 'utf8'),
-          responseTimeMs: Date.now() - started,
-          runnerUsed: 'LOCAL' as any,
-          executionOrigin: 'REAL_LIVE_LOCAL' as any,
-          workerId: null,
-          executionTimestamp: new Date().toISOString(),
-        };
-      } catch (err) {
-        lastErr = err as Error;
-        retryReasons.push(lastErr.message);
-      }
-    }
-    throw lastErr ?? new Error('BPSC ajax listing fetch failed');
+    const { acquisitionRunner: _a, remoteRunner: _r, preferRemote: _p, ...localOptions } = options ?? {};
+    const res = await super.fetchWithRetry(endpoint, {
+      ...localOptions,
+      httpMethod: 'POST',
+      formBody: body.toString(),
+      extraHeaders: {
+        Accept: 'application/json, text/javascript, */*; q=0.01',
+        'X-Requested-With': 'XMLHttpRequest',
+        Referer: 'https://bpsc.bihar.gov.in/advertisement/',
+      },
+    });
+    return { ...res, finalUrl: res.finalUrl === endpoint ? targetUrl : res.finalUrl };
   }
 
   /** Parses the admin-ajax JSON listing into notices. */

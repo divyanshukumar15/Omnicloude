@@ -31,7 +31,8 @@ export type WordPressErrorCode =
   | 'WP_STATUS_MISMATCH'
   | 'WP_IDENTITY_MISMATCH'
   | 'WP_POST_VERIFICATION_FAILED'
-  | 'WP_PUBLISH_FAILED';
+  | 'WP_PUBLISH_FAILED'
+  | 'WP_PUBLISH_IN_PROGRESS';
 
 export interface WordPressClientConfig {
   baseUrl?: string;
@@ -81,6 +82,30 @@ export interface WordPressPostWriteInput {
   recruitmentId: string;
   jobId?: string;
   payloadHash: string;
+  /** v6 stable identity meta (registered by the OmniHub WordPress mu-plugin, queryable over REST). */
+  identityMeta?: WordPressIdentityMeta;
+}
+
+export interface WordPressIdentityMeta {
+  documentIdentityKey: string;
+  advertisementNumber: string | null;
+  advertisementNumberNorm: string;
+  sourcePdfUrl: string;
+  sourceUrlNorm: string;
+  secondaryMatchKey: string | null;
+  contentHash: string | null;
+  evidenceHash: string;
+}
+
+/** One corrigendum/addendum amendment rendered in the original post's "Corrigendum / Updates" section. */
+export interface WordPressCorrigendumEntry {
+  field: string;
+  oldValue: string | null;
+  newValue: string;
+  amendmentType: string;
+  effectiveDate?: string | null;
+  evidence?: string | null;
+  recordedAt: string;
 }
 
 export interface WordPressRawPostResponse {
@@ -140,6 +165,10 @@ export interface WordPressBuildContentInput {
   fields: StructuredRecruitmentData;
   categoryNames?: string[];
   noticeCategory?: string | null;
+  /** Reuse an existing post's identity (e.g. matched by document identity after an OCR misread). */
+  externalIdentityKeyOverride?: string | null;
+  /** Corrigenda/addenda of this advertisement, rendered as an updates section on the ORIGINAL post. */
+  corrigenda?: WordPressCorrigendumEntry[];
 }
 
 export interface WordPressReadinessReport {

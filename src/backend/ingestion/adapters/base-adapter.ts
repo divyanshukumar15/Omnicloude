@@ -752,6 +752,14 @@ export abstract class BaseSourceAdapter implements ISourceAdapter {
       remoteRunner?: OfficialAcquisitionRunner;
       preferRemote?: boolean;
       methodType?: AcquisitionMethodType;
+      /**
+       * Listing endpoints that only answer POST (e.g. WordPress admin-ajax). The request still goes
+       * through the hardened path below (SSRF/DNS validation on every hop, manual redirects, official
+       * domain check, 401/403/404 classification, retry diagnostics). Always executed locally.
+       */
+      httpMethod?: 'GET' | 'POST';
+      formBody?: string;
+      extraHeaders?: Record<string, string>;
     } = {}
   ): Promise<{
     status: number;
@@ -798,7 +806,11 @@ export abstract class BaseSourceAdapter implements ISourceAdapter {
     const maxDownloadBytes = options.maxDownloadBytes ?? 10 * 1024 * 1024; // 10 MB listing HTML limit
     const maxRedirectHops = options.maxRedirectHops ?? 3;
     const allowHttp = options.allowHttp ?? false;
-    const effectiveRunnerMode: RunnerMode = resolveRunnerMode(options.runnerMode);
+    const isPost = options.httpMethod === 'POST';
+    // POST listings are fetched locally in AUTO mode (remote runners only replay GETs); an explicit
+    // RUNNER_MODE=REMOTE is still honoured by the caller choosing the GET/runner path.
+    const resolvedRunnerMode = resolveRunnerMode(options.runnerMode);
+    const effectiveRunnerMode: RunnerMode = isPost && resolvedRunnerMode === 'AUTO' ? 'LOCAL' : resolvedRunnerMode;
     const methodType: AcquisitionMethodType = options.methodType ?? 'LISTING';
     const remoteRunner: OfficialAcquisitionRunner | null =
       options.acquisitionRunner ??
@@ -1046,16 +1058,23 @@ export abstract class BaseSourceAdapter implements ISourceAdapter {
             }
           })();
 
+          // A POST is only ever sent to the original URL; redirect hops are followed with GET (303 semantics).
+          const postThisHop = isPost && hops === 0;
           response = await fetch(currentUrl, {
-            method: 'GET',
+            method: postThisHop ? 'POST' : 'GET',
             redirect: 'manual',
             signal: controller.signal,
             ...(dispatcher ? { dispatcher } : {}),
+            ...(postThisHop ? { body: options.formBody ?? '' } : {}),
             headers: {
               'User-Agent':
                 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36 OmniHub-GovJobs/1.1',
               Accept: 'text/html,application/xhtml+xml,application/json,application/xml;q=0.9,*/*;q=0.8',
               ...(originReferer ? { Referer: originReferer } : {}),
+              ...(postThisHop
+                ? { 'Content-Type': 'application/x-www-form-urlencoded; charset=UTF-8' }
+                : {}),
+              ...(postThisHop ? options.extraHeaders ?? {} : {}),
             },
           } as RequestInit);
 

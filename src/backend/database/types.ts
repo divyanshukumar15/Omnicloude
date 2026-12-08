@@ -219,6 +219,28 @@ export interface PublishingRecordEntity {
   updated_at?: string | null;
   payload_hash: string | null;
   error_message: string | null;
+  /** v6 stable identity + version/review columns (all optional for legacy rows). */
+  document_identity_key?: string | null;
+  advertisement_number_norm?: string | null;
+  source_url_norm?: string | null;
+  secondary_match_key?: string | null;
+  content_hash?: string | null;
+  evidence_hash?: string | null;
+  published_fields_json?: string | null;
+  review_status?: PublishingReviewStatus | null;
+  review_payload_json?: string | null;
+}
+
+export type PublishingReviewStatus = 'PENDING_REVIEW' | 'REVIEWED';
+
+export interface PublishingClaimEntity {
+  platform: string;
+  identity_key: string;
+  claim_owner: string;
+  claimed_at: string;
+  expires_at: string;
+  external_post_id: string | null;
+  publishing_record_id: string | null;
 }
 
 export interface AuditLogEntity {

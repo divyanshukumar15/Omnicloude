@@ -599,6 +599,123 @@ export class WordPressRestClient {
   }
 
   /**
+   * Looks up an existing post by the v6 stable identity meta (document identity, advertisement number +
+   * source URL, or the secondary org/title/last-date key). The OmniHub mu-plugin turns the query params
+   * into meta_query filters; on a site without it WordPress ignores them, so every candidate is still
+   * matched client-side on its meta values and nothing is ever matched by accident.
+   * Returns the post together with the external identity it was published under.
+   */
+  public async findPostByIdentityMeta(query: {
+    documentIdentityKey?: string | null;
+    advertisementNumberNorm?: string | null;
+    sourceUrlNorm?: string | null;
+    secondaryMatchKey?: string | null;
+  }): Promise<{ post: VerifiedWordPressPost; externalIdentityKey: string; matchedBy: string } | null> {
+    this.validateConfiguration();
+
+    const attempts: Array<{ matchedBy: string; params: Record<string, string>; test: (m: Record<string, unknown>) => boolean }> = [];
+    if (query.documentIdentityKey) {
+      attempts.push({
+        matchedBy: 'DOCUMENT_IDENTITY',
+        params: { omnihub_document_identity: query.documentIdentityKey },
+        test: (m) => m.omnihub_document_identity === query.documentIdentityKey,
+      });
+    }
+    if (query.advertisementNumberNorm && query.sourceUrlNorm) {
+      attempts.push({
+        matchedBy: 'ADVT_AND_SOURCE_URL',
+        params: { omnihub_advt_norm: query.advertisementNumberNorm, omnihub_source_url_norm: query.sourceUrlNorm },
+        test: (m) =>
+          m.omnihub_advt_norm === query.advertisementNumberNorm &&
+          m.omnihub_source_url_norm === query.sourceUrlNorm,
+      });
+    }
+    if (query.secondaryMatchKey) {
+      attempts.push({
+        matchedBy: 'SECONDARY_ORG_TITLE_LAST_DATE',
+        params: { omnihub_secondary_key: query.secondaryMatchKey },
+        test: (m) => m.omnihub_secondary_key === query.secondaryMatchKey,
+      });
+    }
+
+    for (const attempt of attempts) {
+      const response = await this.requestJson<unknown>({
+        method: 'GET',
+        path: '/posts',
+        query: { ...attempt.params, status: 'any', per_page: 20, context: 'edit' },
+        idempotent: true,
+        operationName: `post_lookup_by_identity_meta:${attempt.matchedBy}`,
+      });
+      if (!Array.isArray(response.data)) {
+        throw new WordPressClientError(
+          'WP_INVALID_RESPONSE',
+          'WordPress post identity-meta lookup did not return a JSON array',
+          { httpStatus: response.status, retryable: false }
+        );
+      }
+      for (const candidate of response.data) {
+        if (!candidate || typeof candidate !== 'object') continue;
+        const raw = candidate as WordPressRawPostResponse;
+        const meta = raw.meta && typeof raw.meta === 'object' ? raw.meta : null;
+        if (!meta || !attempt.test(meta)) continue;
+        const identity =
+          typeof meta.omnihub_external_identity === 'string' && meta.omnihub_external_identity.trim()
+            ? meta.omnihub_external_identity.trim()
+            : typeof raw.slug === 'string'
+              ? raw.slug.trim()
+              : '';
+        if (!identity) continue;
+        const rawStatus =
+          typeof raw.status === 'string' && (raw.status === 'publish' || raw.status === 'draft')
+            ? (raw.status as WordPressPublishStatus)
+            : this.defaultStatus;
+        return {
+          post: this.verifyPostResponse(raw, rawStatus, identity),
+          externalIdentityKey: identity,
+          matchedBy: attempt.matchedBy,
+        };
+      }
+    }
+    return null;
+  }
+
+  /**
+   * Reads a post by ID and returns it with the external identity it carries, without asserting an
+   * expected identity (used when a DB claim is already bound to a post id).
+   */
+  public async readPostIdentity(
+    postId: number
+  ): Promise<{ post: VerifiedWordPressPost; externalIdentityKey: string } | null> {
+    this.validateConfiguration();
+    try {
+      const response = await this.requestJson<WordPressRawPostResponse>({
+        method: 'GET',
+        path: `/posts/${postId}`,
+        query: { context: 'edit' },
+        idempotent: true,
+        operationName: `post_read_identity:${postId}`,
+      });
+      const raw = response.data;
+      const meta = raw?.meta && typeof raw.meta === 'object' ? raw.meta : {};
+      const identity =
+        typeof meta.omnihub_external_identity === 'string' && meta.omnihub_external_identity.trim()
+          ? meta.omnihub_external_identity.trim()
+          : typeof raw?.slug === 'string'
+            ? raw.slug.trim()
+            : '';
+      if (!identity) return null;
+      const rawStatus =
+        typeof raw.status === 'string' && (raw.status === 'publish' || raw.status === 'draft')
+          ? (raw.status as WordPressPublishStatus)
+          : this.defaultStatus;
+      return { post: this.verifyPostResponse(raw, rawStatus, identity), externalIdentityKey: identity };
+    } catch (err) {
+      if (err instanceof WordPressClientError && err.httpStatus === 404) return null;
+      throw err;
+    }
+  }
+
+  /**
    * Creates a new WordPress post or, if a transient error occurred after server creation,
    * recovers idempotently via external identity lookup before failing.
    */
@@ -704,6 +821,18 @@ export class WordPressRestClient {
         omnihub_recruitment_id: input.recruitmentId,
         omnihub_job_id: input.jobId ?? input.recruitmentId,
         omnihub_payload_hash: input.payloadHash,
+        ...(input.identityMeta
+          ? {
+              omnihub_document_identity: input.identityMeta.documentIdentityKey,
+              omnihub_advertisement_number: input.identityMeta.advertisementNumber ?? '',
+              omnihub_advt_norm: input.identityMeta.advertisementNumberNorm,
+              omnihub_source_pdf_url: input.identityMeta.sourcePdfUrl,
+              omnihub_source_url_norm: input.identityMeta.sourceUrlNorm,
+              omnihub_secondary_key: input.identityMeta.secondaryMatchKey ?? '',
+              omnihub_content_hash: input.identityMeta.contentHash ?? '',
+              omnihub_evidence_hash: input.identityMeta.evidenceHash,
+            }
+          : {}),
       },
     };
 
