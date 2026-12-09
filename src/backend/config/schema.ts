@@ -66,6 +66,11 @@ export const EnvSchema = z.object({
   OMNIHUB_WP_TIMEOUT_MS: z.coerce.number().int().min(50).max(30000).default(15000),
   OMNIHUB_WP_MAX_RETRIES: z.coerce.number().int().min(0).max(3).default(2),
   OMNIHUB_WP_RETRY_BACKOFF_MS: z.coerce.number().int().min(10).max(10000).default(500),
+  // Public site settings rendered into posts (read via wordpress/site-config.ts)
+  OMNIHUB_SITE_NAME: z.string().optional(),
+  OMNIHUB_SITE_URL: z.string().url().optional().or(z.literal('')),
+  OMNIHUB_SITE_LOGO_URL: z.string().url().optional().or(z.literal('')),
+  CORRECTIONS_URL: z.string().url().optional().or(z.literal('')), // default https://omnihubdaily.com/corrections
   // API Security, Authentication, CORS & Rate Limiting
   CONTROL_APP_AUTH_TOKEN: z.string().optional(),
   CONTROL_APP_READONLY_TOKEN: z.string().optional(),

@@ -13,6 +13,7 @@ import { PublishingGate } from '../publishing-gate/publishing-gate.ts';
 import type { PublishingEvaluationTarget } from '../publishing-gate/types.ts';
 import type { StructuredRecruitmentData } from '../extraction/types.ts';
 import { createDefaultStructuredFields } from '../extraction/index.ts';
+import { sourceRegistry } from '../ingestion/adapters/registry.ts';
 import {
   WordPressClientError,
   WordPressRestClient,
@@ -205,6 +206,7 @@ export class WordPressPublishStageHandler
       contentHash: identityContext.contentHash,
     });
     const corrigenda = this.loadCorrigenda(evalTarget.recruitmentId);
+    const sourceBodyName = this.resolveSourceBodyName(sourceId);
     const contentFields = applyCorrigendumOverrides(resolvedFields, corrigenda);
 
     const buildContent = (externalIdentityKeyOverride?: string | null) =>
@@ -219,6 +221,10 @@ export class WordPressPublishStageHandler
         noticeCategory: input.noticeCategory,
         externalIdentityKeyOverride,
         corrigenda,
+        sourceBodyName,
+        // "Last verified" = when the official document was fetched from the official source (stored;
+        // deterministic across retries so the payload hash only changes when the document does).
+        verifiedAt: identityContext.fetchedAt,
       });
     let formatted = buildContent();
     const ownExternalIdentityKey = formatted.externalIdentityKey;
@@ -785,6 +791,7 @@ export class WordPressPublishStageHandler
     listingAdvertisementNumber: string | null;
     storedAdvertisementNumber: string | null;
     contentHash: string | null;
+    fetchedAt: string | null;
   } {
     const repos = getRepositories();
     const doc = target.documentId ? repos.documents.findById(target.documentId) : null;
@@ -812,7 +819,20 @@ export class WordPressPublishStageHandler
       listingAdvertisementNumber,
       storedAdvertisementNumber: recruitment?.notification_number ?? target.notificationNumber ?? null,
       contentHash: doc?.sha256_hash ?? null,
+      fetchedAt: doc?.downloaded_at ?? null,
     };
+  }
+
+  /** Official source body name: registered adapter name, else the stored source name (if not just its id). */
+  private resolveSourceBodyName(sourceId: string): string | null {
+    const adapterName = sourceRegistry.get(sourceId)?.name?.trim();
+    if (adapterName) return adapterName;
+    try {
+      const stored = getRepositories().sources.findById(sourceId)?.name?.trim();
+      return stored && stored !== sourceId ? stored : null;
+    } catch {
+      return null;
+    }
   }
 
   private resolveEvaluationTarget(

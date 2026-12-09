@@ -51,9 +51,13 @@ function build(fields: StructuredRecruitmentData, noticeCategory = 'NOTIFICATION
   });
 }
 
+function allJsonLd(html: string): Array<Record<string, any>> {
+  return [...html.matchAll(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/g)].map((m) => JSON.parse(m[1]));
+}
+
+/** The JobPosting JSON-LD block (the publisher Organization block is present on every post). */
 function extractJsonLd(html: string): Record<string, any> | null {
-  const m = /<script type="application\/ld\+json">([\s\S]*?)<\/script>/.exec(html);
-  return m ? JSON.parse(m[1]) : null;
+  return allJsonLd(html).find((ld) => ld['@type'] === 'JobPosting') ?? null;
 }
 
 describe('JobPosting schema', () => {

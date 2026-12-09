@@ -59,6 +59,8 @@ export function decideJobPosting(input: {
   noticeCategory?: string | null;
   sourceId: string;
   officialSite?: string | null;
+  /** Name of the official source body (e.g. "Bihar Public Service Commission (BPSC)"); hiringOrganization fallback. */
+  sourceBodyName?: string | null;
   isNoticeDoc: boolean;
   now?: Date;
 }): JobPostingDecision {
@@ -84,15 +86,20 @@ export function decideJobPosting(input: {
   }
 
   const startDate = str(fields.application_start_date?.value);
-  const organization = str(fields.organization?.value);
+  // hiringOrganization comes from the official source body: the issuing organization named in the
+  // notification, else the registered source body (never invented).
+  const organization = str(fields.organization?.value) || str(input.sourceBodyName);
   const title = postNames[0] || str(fields.recruitment_title?.value).replace(/^\s*(?:subject|विषय)\s*[:\-–]+\s*/i, '');
   const region = regionForSource(input.sourceId);
-  if (!ISO_DATE.test(lastDate) || !ISO_DATE.test(startDate) || !organization || !title || !region) {
+  // Last date is optional: validThrough is emitted only when it is known. A present-but-unparseable
+  // last date is treated as missing data (we cannot tell whether the posting is still open).
+  const hasLastDate = ISO_DATE.test(lastDate);
+  if ((lastDate && !hasLastDate) || !ISO_DATE.test(startDate) || !organization || !title || !region) {
     return {
       status: 'MISSING_FIELDS',
       jsonLd: null,
       applicationsClosed: false,
-      reason: 'needs title, organization, start date, last date and a known state',
+      reason: 'needs title, organization, start date, a valid last date (if any) and a known state',
     };
   }
 
@@ -106,7 +113,11 @@ export function decideJobPosting(input: {
   }
   const pay = str(fields.salary_pay_level?.value);
   if (pay) descParts.push(`Pay: ${pay}.`);
-  descParts.push(`Apply online between ${startDate} and ${lastDate}. Refer to the official notification for full details.`);
+  descParts.push(
+    hasLastDate
+      ? `Apply online between ${startDate} and ${lastDate}. Refer to the official notification for full details.`
+      : `Online application starts ${startDate}. Refer to the official notification for the last date and full details.`
+  );
 
   const hiringOrganization: Record<string, unknown> = { '@type': 'Organization', name: organization };
   if (input.officialSite) hiringOrganization.sameAs = input.officialSite;
@@ -117,7 +128,7 @@ export function decideJobPosting(input: {
     title,
     description: descParts.map((p) => `<p>${p.replace(/[<>&]/g, (c) => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;' })[c]!)}</p>`).join(''),
     datePosted: startDate,
-    validThrough: `${lastDate}T23:59:59+05:30`,
+    ...(hasLastDate ? { validThrough: `${lastDate}T23:59:59+05:30` } : {}),
     hiringOrganization,
     jobLocation: {
       '@type': 'Place',
@@ -130,6 +141,28 @@ export function decideJobPosting(input: {
   if (typeof vac === 'number' && vac > 0) jsonLd.totalJobOpenings = vac;
 
   return { status: 'ELIGIBLE', jsonLd, applicationsClosed: false };
+}
+
+export interface PublisherOrganizationConfig {
+  name: string;
+  url: string;
+  /** Omitted from the JSON-LD when not configured. */
+  logoUrl?: string | null;
+}
+
+/** Organization JSON-LD for the publisher (OmniHub Daily). Logo only when configured. */
+export function buildPublisherOrganizationJsonLd(cfg: PublisherOrganizationConfig): Record<string, unknown> {
+  const url = cfg.url.replace(/\/+$/, '');
+  const ld: Record<string, unknown> = {
+    '@context': 'https://schema.org/',
+    '@type': 'Organization',
+    '@id': `${url}/#organization`,
+    name: cfg.name,
+    url,
+  };
+  const logo = (cfg.logoUrl || '').trim();
+  if (/^https?:\/\//i.test(logo)) ld.logo = logo;
+  return ld;
 }
 
 /** Script tag for embedding in post HTML. `<` is escaped so the JSON can never close the tag. */

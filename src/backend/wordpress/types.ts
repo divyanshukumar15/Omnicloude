@@ -4,6 +4,7 @@
  */
 
 import type { StructuredRecruitmentData } from '../extraction/types.ts';
+import type { PublicSiteConfig } from './site-config.ts';
 
 export type WordPressPublishStatus = 'draft' | 'publish';
 
@@ -174,6 +175,12 @@ export interface WordPressBuildContentInput {
   corrigenda?: WordPressCorrigendumEntry[];
   /** Clock override (tests); decides whether the last date has passed. */
   now?: Date;
+  /** Registered official source body name (sources.name / adapter name), e.g. "Bihar Public Service Commission (BPSC)". */
+  sourceBodyName?: string | null;
+  /** When the official document was fetched from the official source (documents.downloaded_at, ISO). */
+  verifiedAt?: string | null;
+  /** Public-site settings override (tests); defaults to getPublicSiteConfig(). */
+  siteConfig?: Partial<PublicSiteConfig>;
 }
 
 export interface WordPressReadinessReport {

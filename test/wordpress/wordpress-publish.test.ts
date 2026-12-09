@@ -715,6 +715,14 @@ describe('WordPress Publishing Layer End-to-End & Mocked REST Server Tests', () 
     assert.equal(records[0].external_identity_key, output.externalIdentityKey);
     assert.equal(records[0].canonical_source_url, 'https://ssc.gov.in/portal/apply-cgl-2026');
     assert.equal(records[0].official_pdf_url, 'https://ssc.gov.in/notices/cgl-2026-official.pdf');
+
+    // Phase-1 trust box: source body from the registered adapter, official link, fetched date.
+    const html = serverState.posts.get(501)!.content.raw;
+    assert.ok(html.includes('omnihub-verified-box'));
+    assert.ok(html.includes('<strong>Source:</strong> Staff Selection Commission (SSC)'));
+    assert.ok(html.includes('href="https://ssc.gov.in/notices/cgl-2026-official.pdf"'));
+    assert.ok(html.includes('<strong>Last verified:</strong> '));
+    assert.ok(html.includes('Galti dikhe?'));
   });
 
   // 2. AUTHENTICATION FAILURE & CREDENTIAL REDACTION

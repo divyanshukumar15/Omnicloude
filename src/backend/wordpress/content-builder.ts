@@ -12,7 +12,8 @@ import type {
   WordPressIdentityInput,
 } from './types.ts';
 import type { StructuredRecruitmentData } from '../extraction/types.ts';
-import { decideJobPosting, jobPostingScriptTag } from './job-posting-schema.ts';
+import { buildPublisherOrganizationJsonLd, decideJobPosting, jobPostingScriptTag } from './job-posting-schema.ts';
+import { getPublicSiteConfig, type PublicSiteConfig } from './site-config.ts';
 
 function sanitizeSlugSegment(input: string, maxLen = 36): string {
   return (
@@ -102,6 +103,92 @@ export function computeDeterministicExternalIdentity(input: WordPressIdentityInp
   };
 }
 
+/** Only http(s) URLs may become hrefs (escaping alone does not stop `javascript:` links). */
+function safeHttpUrl(raw: string | null | undefined): string {
+  const v = String(raw || '').trim();
+  if (!v) return '';
+  try {
+    const u = new URL(v);
+    return u.protocol === 'https:' || u.protocol === 'http:' ? v : '';
+  } catch {
+    return '';
+  }
+}
+
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+/**
+ * Formats a stored timestamp as its India calendar date ("09 Dec 2026"). Date-only precision keeps the
+ * payload hash stable for re-fetches on the same day. Returns null for a missing/unparseable value.
+ */
+export function formatIstDate(raw: string | null | undefined): string | null {
+  const v = String(raw || '').trim();
+  if (!v) return null;
+  // SQLite `datetime('now')` style values ("2026-12-09 08:15:00") are UTC without a zone marker.
+  const normalized = /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}(:\d{2}(\.\d+)?)?$/.test(v) ? `${v.replace(' ', 'T')}Z` : v;
+  const t = Date.parse(normalized);
+  if (!Number.isFinite(t)) return null;
+  const ist = new Date(t + 5.5 * 3600 * 1000);
+  const dd = String(ist.getUTCDate()).padStart(2, '0');
+  return `${dd} ${MONTHS[ist.getUTCMonth()]} ${ist.getUTCFullYear()}`;
+}
+
+const BOX_BASE_STYLE =
+  'box-sizing:border-box;max-width:100%;margin:0 0 16px;padding:12px 14px;border-radius:8px;font-size:15px;line-height:1.5;overflow-wrap:anywhere;word-break:break-word;';
+
+/**
+ * Trust box rendered at the top of every post. The green "verified" badge appears only when an
+ * official notification/page URL is stored; otherwise a neutral "source pending verification" note.
+ * Every value comes from stored pipeline data; lines whose data is missing are omitted.
+ */
+export function buildVerifiedBoxHtml(params: {
+  officialNotificationUrl: string;
+  sourceBodyName: string | null;
+  verifiedAt: string | null;
+}): string[] {
+  const url = safeHttpUrl(params.officialNotificationUrl);
+  if (!url) {
+    return [
+      `  <div class="omnihub-source-pending" style="${BOX_BASE_STYLE}border:1px solid #d0d7de;background:#f6f8fa;color:#57606a;">`,
+      `    <p style="margin:0;">&#8505; Source pending verification &mdash; official notification ka link abhi uplabdh nahi hai. Apply karne se pehle official website par jaankari confirm karein.</p>`,
+      `  </div>`,
+    ];
+  }
+  const parsed = new URL(url);
+  const domain = parsed.hostname.replace(/^www\./i, '');
+  const site = `${parsed.protocol}//${parsed.host}`;
+  const verifiedDate = formatIstDate(params.verifiedAt);
+  const source = (params.sourceBodyName || '').trim();
+  const row = 'margin:0 0 4px;';
+  return [
+    `  <div class="omnihub-verified-box" style="${BOX_BASE_STYLE}border:2px solid #1a7f37;background:#f0fff4;color:#1f2328;">`,
+    `    <p style="margin:0 0 8px;font-weight:700;color:#1a7f37;">&#10004; Official source se verified <span style="font-weight:400;">(Verified from official source)</span></p>`,
+    ...(source ? [`    <p style="${row}"><strong>Source:</strong> ${escapeHtml(source)}</p>`] : []),
+    `    <p style="${row}"><strong>Official website:</strong> <a href="${escapeHtml(site)}" target="_blank" rel="noopener noreferrer" style="color:#0a58ca;">${escapeHtml(domain)}</a></p>`,
+    ...(verifiedDate ? [`    <p style="${row}"><strong>Last verified:</strong> ${escapeHtml(verifiedDate)} (IST)</p>`] : []),
+    `    <p style="margin:10px 0 0;"><a href="${escapeHtml(url)}" target="_blank" rel="noopener noreferrer" style="display:inline-block;max-width:100%;box-sizing:border-box;padding:9px 16px;border-radius:6px;background:#1a7f37;color:#ffffff;font-weight:600;text-decoration:none;text-align:center;">Official Notification Dekhein</a></p>`,
+    `  </div>`,
+  ];
+}
+
+/** Short top-of-post "Important Dates / Links" list; empty (not rendered) when no date/apply field exists. */
+function buildQuickDatesLinksHtml(rows: Array<[string, string, string | null]>): string[] {
+  // rows: [label, text, href|null]
+  if (rows.length === 0) return [];
+  return [
+    `  <div class="omnihub-quick-dates" style="${BOX_BASE_STYLE}border:1px solid #d0d7de;background:#ffffff;">`,
+    `    <p style="margin:0 0 6px;font-weight:700;">Important Dates / Links</p>`,
+    `    <ul style="margin:0;padding-left:20px;">`,
+    ...rows.map(([label, text, href]) =>
+      href
+        ? `      <li><strong>${escapeHtml(label)}:</strong> <a href="${escapeHtml(href)}" target="_blank" rel="noopener noreferrer">${escapeHtml(text)}</a></li>`
+        : `      <li><strong>${escapeHtml(label)}:</strong> ${escapeHtml(text)}</li>`
+    ),
+    `    </ul>`,
+    `  </div>`,
+  ];
+}
+
 const CORRIGENDUM_FIELD_LABELS: Record<string, string> = {
   application_last_date: 'Application Last Date',
   application_start_date: 'Application Start Date',
@@ -167,6 +254,7 @@ export function resolveWordPressSectionCategory(noticeCategory?: string | null):
  */
 export function buildWordPressJobContent(input: WordPressBuildContentInput): FormattedWordPressJobPost {
   const { fields } = input;
+  const site: PublicSiteConfig = { ...getPublicSiteConfig(), ...(input.siteConfig || {}) };
 
   const organization = String(
     fields.organization?.value || 'Official Government Organization'
@@ -358,6 +446,7 @@ export function buildWordPressJobContent(input: WordPressBuildContentInput): For
     noticeCategory: input.noticeCategory,
     sourceId: input.sourceId,
     officialSite: officialSite || null,
+    sourceBodyName: input.sourceBodyName ?? null,
     isNoticeDoc,
     now: input.now,
   });
@@ -369,6 +458,27 @@ export function buildWordPressJobContent(input: WordPressBuildContentInput): For
       `  <p class="omnihub-applications-closed"><strong>Applications Closed:</strong> is bharti ki last date (${escapeHtml(lastDate)}) nikal chuki hai. Aage ki update (admit card, result) ke liye official notification dekhein.</p>`
     );
   }
+
+  // Trust box + quick dates/links at the very top of the article (before the lead paragraph).
+  const sourceBodyName =
+    (input.sourceBodyName || '').trim() || String(fields.organization?.value || '').trim() || null;
+  const quickRows: Array<[string, string, string | null]> = [];
+  if (fields.application_start_date?.value) quickRows.push(['Apply Start', startDate, null]);
+  if (fields.application_last_date?.value) quickRows.push(['Last Date', lastDate, null]);
+  if (fields.exam_date?.value) quickRows.push(['Exam Date', examDate, null]);
+  const safeApplyUrl = safeHttpUrl(applyUrl);
+  const safeNotificationUrl = safeHttpUrl(officialNotificationUrl);
+  const hasQuickFacts = quickRows.length > 0 || (safeApplyUrl && !jobPosting.applicationsClosed);
+  if (hasQuickFacts && safeNotificationUrl) quickRows.push(['Official Notification', 'PDF / Notice', safeNotificationUrl]);
+  if (safeApplyUrl && safeApplyUrl !== safeNotificationUrl && !jobPosting.applicationsClosed) {
+    quickRows.push(['Apply Online', 'Official Apply Link', safeApplyUrl]);
+  }
+  htmlSections.splice(
+    2,
+    0,
+    ...buildVerifiedBoxHtml({ officialNotificationUrl, sourceBodyName, verifiedAt: input.verifiedAt ?? null }),
+    ...(hasQuickFacts ? buildQuickDatesLinksHtml(quickRows) : [])
+  );
 
   const hasLast = !!fields.application_last_date?.value;
   const hasVac = fields.total_vacancies?.value !== null && fields.total_vacancies?.value !== undefined;
@@ -429,9 +539,16 @@ export function buildWordPressJobContent(input: WordPressBuildContentInput): For
     `      <tr><th>Official Website</th><td><a href="${escapeHtml(officialSite || canonicalSourceUrl)}" target="_blank" rel="noopener noreferrer">${escapeHtml((officialSite || canonicalSourceUrl).replace(/^https?:\/\//, ''))}</a></td></tr>`,
     `    </tbody>`,
     `  </table>`,
+    `  <p class="omnihub-corrections" style="margin:20px 0 0;padding-top:10px;border-top:1px solid #d0d7de;font-size:14px;color:#57606a;">Galti dikhe? <a href="${escapeHtml(site.correctionsUrl)}" target="_blank" rel="noopener">Humein batayein</a></p>`,
     `</article>`
   );
   if (jobPosting.jsonLd) htmlSections.push(jobPostingScriptTag(jobPosting.jsonLd));
+  // Publisher Organization JSON-LD on every post (alongside JobPosting when that is emitted).
+  htmlSections.push(
+    jobPostingScriptTag(
+      buildPublisherOrganizationJsonLd({ name: site.siteName, url: site.siteUrl, logoUrl: site.logoUrl })
+    )
+  );
 
   const placeholderRe = /<(?:tr><th>[^<]*<\/th><td>|li><strong>[^<]*<\/strong>\s*)(?:As per Official Notification|Refer Official Notification|As per Official Rules|As per Government Pay Matrix|Not Specified)\s*<\/(?:td><\/tr|li)>/;
   const htmlContent = htmlSections.filter((l) => !placeholderRe.test(l.trim()))
