@@ -14,6 +14,7 @@ on:
         options:
           - enable-indexing
           - status
+          - deploy
 
 concurrency:
   group: vps-deploy
@@ -22,7 +23,7 @@ concurrency:
 jobs:
   run:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
       - name: Pick action
@@ -30,7 +31,7 @@ jobs:
         run: |
           A="${{ github.event.inputs.action }}"
           if [ -z "$A" ]; then A=$(head -1 ops/deploy-request | tr -d '[:space:]'); fi
-          case "$A" in enable-indexing|status) ;; *) echo "bad action $A"; exit 1;; esac
+          case "$A" in enable-indexing|status|deploy) ;; *) echo "bad action $A"; exit 1;; esac
           echo "action=$A" >> "$GITHUB_OUTPUT"
       - name: Check secret
         env:
@@ -44,7 +45,7 @@ jobs:
           username: root
           password: ${{ secrets.VPS_PASSWORD }}
           port: 22
-          command_timeout: 15m
+          command_timeout: 30m
           script: |
             set -e
             if [ "${{ steps.pick.outputs.action }}" = "enable-indexing" ]; then
@@ -52,6 +53,8 @@ jobs:
               git pull --ff-only
               git log -1 --oneline
               bash scripts/enable-indexing.sh
+            elif [ "${{ steps.pick.outputs.action }}" = "deploy" ]; then
+              cd /opt/omnihub && git pull --ff-only && bash scripts/deploy.sh
             else
               docker ps --filter name=omnihub --format '{{.Names}} {{.Image}} {{.Status}}'
               curl -fsS --max-time 5 http://127.0.0.1:3000/api/health >/dev/null && echo "HEALTH: OK" || echo "HEALTH: FAIL"
