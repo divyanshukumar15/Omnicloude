@@ -1,6 +1,9 @@
 name: VPS Deploy
 
 on:
+  push:
+    branches: [main]
+    paths: ['ops/deploy-request']
   workflow_dispatch:
     inputs:
       action:
@@ -21,6 +24,14 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
+      - uses: actions/checkout@v4
+      - name: Pick action
+        id: pick
+        run: |
+          A="${{ github.event.inputs.action }}"
+          if [ -z "$A" ]; then A=$(head -1 ops/deploy-request | tr -d '[:space:]'); fi
+          case "$A" in enable-indexing|status) ;; *) echo "bad action $A"; exit 1;; esac
+          echo "action=$A" >> "$GITHUB_OUTPUT"
       - name: Check secret
         env:
           P: ${{ secrets.VPS_PASSWORD }}
@@ -36,7 +47,7 @@ jobs:
           command_timeout: 15m
           script: |
             set -e
-            if [ "${{ github.event.inputs.action }}" = "enable-indexing" ]; then
+            if [ "${{ steps.pick.outputs.action }}" = "enable-indexing" ]; then
               cd /opt/omnihub
               git pull --ff-only
               git log -1 --oneline
