@@ -17,7 +17,7 @@
     "test": "tsx test/run-tests.ts",
     "source:live-check": "tsx src/backend/ingestion/discovery/live-check.ts",
     "verify:live": "tsx src/backend/ingestion/discovery/live-check.ts --e2e",
-    "verify:sources": "tsx src/backend/ingestion/discovery/live-check.ts",
+    "verify:sources": "tsx src/backend/sources/verify-registry.ts",
     "verify:sources:e2e": "tsx src/backend/ingestion/discovery/live-check.ts --e2e",
     "verify:endpoints": "tsx src/backend/ingestion/discovery/endpoint-verifier.ts",
     "worker:build": "esbuild src/worker/server.ts --bundle --platform=node --target=node22 --format=esm --packages=external --outfile=dist/worker/server.js",

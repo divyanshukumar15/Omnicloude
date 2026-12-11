@@ -6,6 +6,7 @@
 import crypto from 'node:crypto';
 import type {
   PublishingEvaluationTarget,
+  ListingEvidence,
   PublishingGateResult,
   RecruitmentPublishingState,
 } from './types.ts';
@@ -23,7 +24,8 @@ export class PublishingGate {
    * Can evaluate a persisted recruitment ID or an in-memory evaluation target.
    */
   public static async evaluate(
-    targetInput: string | PublishingEvaluationTarget
+    targetInput: string | PublishingEvaluationTarget,
+    options: { listing?: ListingEvidence | null } = {}
   ): Promise<PublishingGateResult> {
     const repos = getRepositories();
     const evaluatedAt = new Date().toISOString();
@@ -129,6 +131,7 @@ export class PublishingGate {
       sourceId: target.sourceId || '',
       pages,
       repos,
+      listing: target.listing ?? options.listing ?? null,
     });
 
     const allowed = criticalFailures.length === 0;
@@ -141,7 +144,8 @@ export class PublishingGate {
     } else if (
       criticalFailures.includes('DATE_SEQUENCE_CONFLICT') ||
       criticalFailures.includes('FIELD_RELATIONSHIP_CONFLICT') ||
-      criticalFailures.includes('CORRIGENDUM_CONFLICT_UNRESOLVED')
+      criticalFailures.includes('CORRIGENDUM_CONFLICT_UNRESOLVED') ||
+      criticalFailures.includes('LISTING_PDF_MISMATCH')
     ) {
       state = 'CONFLICT';
     } else if (

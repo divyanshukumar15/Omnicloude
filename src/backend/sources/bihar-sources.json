@@ -1,0 +1,2738 @@
+{
+  "version": 1,
+  "generatedAt": "2026-12-10",
+  "state": "Bihar",
+  "sources": [
+    {
+      "id": "IN-BIHAR-BPSC",
+      "name": "Bihar Public Service Commission (BPSC)",
+      "authority": "Bihar Public Service Commission, Government of Bihar",
+      "category": "commission",
+      "tier": 1,
+      "active": true,
+      "status": "verified",
+      "pollMinutes": 15,
+      "adapter": "custom:BpscSourceAdapter",
+      "allowedHosts": [
+        "bpsc.bihar.gov.in",
+        "bpsc.bih.nic.in"
+      ],
+      "listings": [
+        {
+          "id": "bpsc-primary",
+          "url": "https://bpsc.bihar.gov.in/wp-admin/admin-ajax.php?action=fetch_category_data&category=advertisement&subcategory=all&year=all&page=1&post_per_page=50&page_group=home",
+          "method": "POST",
+          "parser": "wp_ajax",
+          "priority": 1
+        },
+        {
+          "id": "bpsc-bihar-gov",
+          "url": "https://bpsc.bihar.gov.in",
+          "method": "GET",
+          "parser": "static",
+          "priority": 3
+        }
+      ],
+      "categoryFilter": {
+        "scope": "recruitment_page"
+      },
+      "applicationHosts": [
+        "onlinebpsc.bihar.gov.in"
+      ],
+      "statusNote": "Custom adapter (WP admin-ajax JSON, PDFs under /wp-content/uploads/BPSC_content/Notices/)."
+    },
+    {
+      "id": "IN-BIHAR-BSSC",
+      "name": "Bihar Staff Selection Commission (BSSC)",
+      "authority": "Bihar Staff Selection Commission, Government of Bihar",
+      "category": "commission",
+      "tier": 1,
+      "active": true,
+      "status": "verified",
+      "pollMinutes": 15,
+      "adapter": "custom:BsscSourceAdapter",
+      "allowedHosts": [
+        "bssc.bihar.gov.in",
+        "bssc.bih.nic.in"
+      ],
+      "listings": [
+        {
+          "id": "bssc-primary",
+          "url": "https://bssc.bihar.gov.in",
+          "method": "GET",
+          "parser": "static",
+          "priority": 1
+        },
+        {
+          "id": "bssc-notice-board",
+          "url": "https://bssc.bihar.gov.in/NoticeBoard.htm",
+          "method": "GET",
+          "parser": "static",
+          "priority": 2
+        },
+        {
+          "id": "bssc-bih-nic",
+          "url": "https://bssc.bih.nic.in",
+          "method": "GET",
+          "parser": "static",
+          "priority": 3
+        }
+      ],
+      "categoryFilter": {
+        "scope": "recruitment_page"
+      },
+      "applicationHosts": [
+        "onlinebssc.com",
+        "www.onlinebssc.com"
+      ],
+      "tlsExtraCa": "sectigo-dv-r36",
+      "statusNote": "Custom adapter. Server omits the Sectigo DV R36 intermediate; bundled CA used for this host only. onlinebssc.com is the application portal only (never a document source)."
+    },
+    {
+      "id": "IN-BIHAR-CSBC",
+      "name": "Central Selection Board of Constable (CSBC)",
+      "authority": "Central Selection Board of Constable, Bihar",
+      "category": "police",
+      "tier": 1,
+      "active": true,
+      "status": "verified",
+      "pollMinutes": 30,
+      "adapter": "generic",
+      "allowedHosts": [
+        "csbc.bihar.gov.in"
+      ],
+      "listings": [
+        {
+          "id": "csbc-home",
+          "url": "https://csbc.bihar.gov.in/",
+          "method": "GET",
+          "parser": "static",
+          "row": "tr"
+        }
+      ],
+      "categoryFilter": {
+        "scope": "recruitment_page"
+      },
+      "statusNote": "Static home table (Date | Subject), PDFs at Advt/*.pdf (file names contain spaces)."
+    },
+    {
+      "id": "IN-BIHAR-BPSSC",
+      "name": "Bihar Police Subordinate Services Commission (BPSSC)",
+      "authority": "Bihar Police Subordinate Services Commission",
+      "category": "police",
+      "tier": 1,
+      "active": true,
+      "status": "verified",
+      "pollMinutes": 30,
+      "adapter": "generic",
+      "allowedHosts": [
+        "bpssc.bihar.gov.in"
+      ],
+      "listings": [
+        {
+          "id": "bpssc-notices",
+          "url": "https://bpssc.bihar.gov.in/Notices.htm",
+          "method": "GET",
+          "parser": "static",
+          "row": "tr"
+        }
+      ],
+      "categoryFilter": {
+        "scope": "recruitment_page"
+      }
+    },
+    {
+      "id": "IN-BIHAR-BTSC",
+      "name": "Bihar Technical Service Commission (BTSC)",
+      "authority": "Bihar Technical Service Commission",
+      "category": "commission",
+      "tier": 1,
+      "active": true,
+      "status": "verified",
+      "pollMinutes": 30,
+      "adapter": "generic",
+      "allowedHosts": [
+        "btsc.bihar.gov.in"
+      ],
+      "listings": [
+        {
+          "id": "btsc-recruitment",
+          "url": "https://btsc.bihar.gov.in/recruitment",
+          "method": "GET",
+          "parser": "static",
+          "row": "table",
+          "columns": {
+            "title": [
+              "advertisement name"
+            ],
+            "advt": "advertisement number",
+            "start": "registration start date",
+            "lastDate": "application last date"
+          }
+        }
+      ],
+      "categoryFilter": {
+        "scope": "recruitment_page"
+      },
+      "statusNote": "Drupal; recruitment table links PDFs under /sites/default/files/Advertisement/ (detail pages at /node/<id>)."
+    },
+    {
+      "id": "IN-BIHAR-SHSB",
+      "name": "State Health Society, Bihar (SHSB)",
+      "authority": "State Health Society, Bihar (Health Dept.)",
+      "category": "health",
+      "tier": 1,
+      "active": true,
+      "status": "verified",
+      "pollMinutes": 30,
+      "adapter": "generic",
+      "allowedHosts": [
+        "shs.bihar.gov.in",
+        "hrshs.bihar.gov.in",
+        "shs02.bihar.gov.in"
+      ],
+      "listings": [
+        {
+          "id": "shsb-advertisement",
+          "url": "https://shs.bihar.gov.in/Advertisement",
+          "method": "GET",
+          "parser": "static",
+          "row": "tr"
+        }
+      ],
+      "categoryFilter": {
+        "scope": "recruitment_page"
+      },
+      "tlsExtraCa": "sectigo-dv-r36",
+      "statusNote": "statehealthsocietybihar.org redirects here; bundled Sectigo DV R36 intermediate for shs.bihar.gov.in. Raw-IP links (164.100.130.11) are rejected."
+    },
+    {
+      "id": "IN-BIHAR-PATNA-HC",
+      "name": "Patna High Court",
+      "authority": "Patna High Court",
+      "category": "judiciary",
+      "tier": 2,
+      "active": true,
+      "status": "verified",
+      "pollMinutes": 180,
+      "adapter": "generic",
+      "allowedHosts": [
+        "patnahighcourt.gov.in"
+      ],
+      "listings": [
+        {
+          "id": "patnahc-recruitments",
+          "url": "https://patnahighcourt.gov.in/notices/recruitments",
+          "method": "GET",
+          "parser": "static",
+          "row": "tr",
+          "linkPattern": "getfile/"
+        }
+      ],
+      "categoryFilter": {
+        "scope": "recruitment_page"
+      },
+      "tlsExtraCa": "sectigo-dv-r36",
+      "statusNote": "Documents served via ../getfile/<token> (PDF verified by magic bytes on download)."
+    },
+    {
+      "id": "IN-BIHAR-BCECEB",
+      "name": "Bihar Combined Entrance Competitive Examination Board (BCECEB)",
+      "authority": "BCECE Board, Patna",
+      "category": "examination",
+      "tier": 2,
+      "active": true,
+      "status": "verified",
+      "pollMinutes": 180,
+      "adapter": "generic",
+      "allowedHosts": [
+        "bceceboard.bihar.gov.in"
+      ],
+      "listings": [
+        {
+          "id": "bceceb-home",
+          "url": "https://bceceboard.bihar.gov.in/",
+          "method": "GET",
+          "parser": "static",
+          "row": "link"
+        }
+      ],
+      "categoryFilter": {
+        "scope": "mixed",
+        "include": [
+          "recruitment",
+          "vacancy",
+          "vacancies",
+          "advertisement",
+          "advt",
+          "walk-in",
+          "walk in",
+          "appointment",
+          "post of",
+          "posts of",
+          "engagement",
+          "contractual",
+          "contract basis",
+          "senior resident",
+          "tutor",
+          "faculty",
+          "नियुक्ति",
+          "बहाली",
+          "भर्ती",
+          "रिक्ति",
+          "विज्ञापन",
+          "पद"
+        ],
+        "exclude": [
+          "prospectus",
+          "pdf_pros",
+          "counselling",
+          "seat",
+          "admission",
+          "rank card",
+          "merit list of ug",
+          "tender"
+        ]
+      },
+      "statusNote": "Home page mixes admissions with recruitment; only recruitment keyword links are kept."
+    },
+    {
+      "id": "IN-BIHAR-BSEB",
+      "name": "Bihar School Examination Board (BSEB)",
+      "authority": "Bihar School Examination Board, Patna",
+      "category": "education",
+      "tier": 2,
+      "active": true,
+      "status": "verified",
+      "pollMinutes": 360,
+      "adapter": "generic",
+      "allowedHosts": [
+        "biharboardonline.com"
+      ],
+      "listings": [
+        {
+          "id": "bseb-home",
+          "url": "https://biharboardonline.com/",
+          "method": "GET",
+          "parser": "static",
+          "row": "link"
+        }
+      ],
+      "categoryFilter": {
+        "scope": "mixed",
+        "include": [
+          "recruitment",
+          "vacancy",
+          "vacancies",
+          "advertisement",
+          "advt",
+          "walk-in",
+          "walk in",
+          "appointment",
+          "post of",
+          "posts of",
+          "engagement",
+          "contractual",
+          "contract basis",
+          "senior resident",
+          "tutor",
+          "faculty",
+          "नियुक्ति",
+          "बहाली",
+          "भर्ती",
+          "रिक्ति",
+          "विज्ञापन",
+          "पद"
+        ],
+        "exclude": [
+          "crossword",
+          "result",
+          "admit",
+          "exam form",
+          "tender"
+        ]
+      },
+      "statusNote": "Official BSEB site (biharboardonline.com, exact host only); files/*.pdf."
+    },
+    {
+      "id": "IN-BIHAR-VIDHAN-SABHA",
+      "name": "Bihar Vidhan Sabha",
+      "authority": "Bihar Legislative Assembly Secretariat",
+      "category": "legislature",
+      "tier": 2,
+      "active": true,
+      "status": "verified",
+      "pollMinutes": 360,
+      "adapter": "generic",
+      "allowedHosts": [
+        "vidhansabha.bihar.gov.in"
+      ],
+      "listings": [
+        {
+          "id": "vidhansabha-recruitment-advt",
+          "url": "https://vidhansabha.bihar.gov.in/Recruitment%20Advertisment.html",
+          "method": "GET",
+          "parser": "static",
+          "row": "tr"
+        }
+      ],
+      "categoryFilter": {
+        "scope": "recruitment_page"
+      }
+    },
+    {
+      "id": "IN-BIHAR-VIDHAN-PARISHAD",
+      "name": "Bihar Vidhan Parishad",
+      "authority": "Bihar Legislative Council Secretariat",
+      "category": "legislature",
+      "tier": 2,
+      "active": true,
+      "status": "verified",
+      "pollMinutes": 360,
+      "adapter": "generic",
+      "allowedHosts": [
+        "vidhanparishad.bihar.gov.in"
+      ],
+      "listings": [
+        {
+          "id": "vidhanparishad-recruitment",
+          "url": "https://vidhanparishad.bihar.gov.in/noticesboardbysubcategory?subcategoryId=1",
+          "method": "GET",
+          "parser": "static",
+          "row": "tr"
+        }
+      ],
+      "categoryFilter": {
+        "scope": "recruitment_page"
+      },
+      "tlsExtraCa": "sectigo-dv-r36"
+    },
+    {
+      "id": "IN-BIHAR-JEEVIKA",
+      "name": "JEEViKA (BRLPS)",
+      "authority": "Bihar Rural Livelihoods Promotion Society",
+      "category": "society",
+      "tier": 2,
+      "active": true,
+      "status": "verified",
+      "pollMinutes": 360,
+      "adapter": "generic",
+      "allowedHosts": [
+        "brlps.in"
+      ],
+      "listings": [
+        {
+          "id": "jeevika-career",
+          "url": "https://brlps.in/Career",
+          "method": "GET",
+          "parser": "static",
+          "row": "split",
+          "rowSplit": "class=\"tender-panel\""
+        }
+      ],
+      "categoryFilter": {
+        "scope": "recruitment_page"
+      }
+    },
+    {
+      "id": "IN-BIHAR-IGIMS",
+      "name": "Indira Gandhi Institute of Medical Sciences (IGIMS), Patna",
+      "authority": "IGIMS Patna",
+      "category": "health",
+      "tier": 2,
+      "active": true,
+      "status": "verified",
+      "pollMinutes": 360,
+      "adapter": "generic",
+      "allowedHosts": [
+        "www.igims.org",
+        "igims.org"
+      ],
+      "listings": [
+        {
+          "id": "igims-opportunity",
+          "url": "https://www.igims.org/opportunity",
+          "method": "GET",
+          "parser": "static",
+          "row": "tr"
+        }
+      ],
+      "categoryFilter": {
+        "scope": "recruitment_page"
+      }
+    },
+    {
+      "id": "IN-BIHAR-BAU",
+      "name": "Bihar Agricultural University (BAU), Sabour",
+      "authority": "Bihar Agricultural University",
+      "category": "university",
+      "tier": 2,
+      "active": true,
+      "status": "verified",
+      "pollMinutes": 360,
+      "adapter": "generic",
+      "allowedHosts": [
+        "www.bausabour.ac.in",
+        "bausabour.ac.in"
+      ],
+      "listings": [
+        {
+          "id": "bau-jobs-json",
+          "url": "https://www.bausabour.ac.in/webServices/WebService1.asmx/fetch_job_notice_details",
+          "method": "POST",
+          "parser": "json",
+          "body": "{}",
+          "contentType": "application/json; charset=utf-8",
+          "jsonProfile": "bau"
+        }
+      ],
+      "categoryFilter": {
+        "scope": "recruitment_page"
+      },
+      "statusNote": "ASMX JSON web service; PDFs on bausabour.ac.in/album/."
+    },
+    {
+      "id": "IN-BIHAR-NIT-PATNA",
+      "name": "National Institute of Technology (NIT) Patna",
+      "authority": "NIT Patna",
+      "category": "institute",
+      "tier": 2,
+      "active": true,
+      "status": "verified",
+      "pollMinutes": 360,
+      "adapter": "generic",
+      "allowedHosts": [
+        "admin.nitp.ac.in",
+        "www.nitp.ac.in",
+        "nitp-database-s3.s3.ap-south-1.amazonaws.com"
+      ],
+      "listings": [
+        {
+          "id": "nitp-jobs-json",
+          "url": "https://admin.nitp.ac.in/api/notice?type=job",
+          "method": "GET",
+          "parser": "json",
+          "jsonProfile": "nitp"
+        }
+      ],
+      "categoryFilter": {
+        "scope": "recruitment_page"
+      },
+      "statusNote": "JSON API with open/close epoch dates; attachments on the NITP S3 bucket host (exact host, NITP only)."
+    },
+    {
+      "id": "IN-BIHAR-PATNA-UNIV",
+      "name": "Patna University",
+      "authority": "Patna University",
+      "category": "university",
+      "tier": 2,
+      "active": true,
+      "status": "verified",
+      "pollMinutes": 360,
+      "adapter": "generic",
+      "allowedHosts": [
+        "pup.ac.in",
+        "www.pup.ac.in"
+      ],
+      "listings": [
+        {
+          "id": "pup-recruitment",
+          "url": "https://pup.ac.in/RecruitmentAppointment.aspx",
+          "method": "GET",
+          "parser": "static",
+          "row": "auto"
+        }
+      ],
+      "categoryFilter": {
+        "scope": "mixed",
+        "include": [
+          "recruitment",
+          "vacancy",
+          "vacancies",
+          "advertisement",
+          "advt",
+          "walk-in",
+          "walk in",
+          "appointment",
+          "post of",
+          "posts of",
+          "engagement",
+          "contractual",
+          "contract basis",
+          "senior resident",
+          "tutor",
+          "faculty",
+          "नियुक्ति",
+          "बहाली",
+          "भर्ती",
+          "रिक्ति",
+          "विज्ञापन",
+          "पद"
+        ]
+      }
+    },
+    {
+      "id": "IN-BIHAR-BSPHCL",
+      "name": "Bihar State Power (Holding) Company Ltd (BSPHCL)",
+      "authority": "BSPHCL",
+      "category": "psu",
+      "tier": 2,
+      "active": false,
+      "status": "needs_browser",
+      "pollMinutes": 360,
+      "adapter": "generic",
+      "allowedHosts": [
+        "www.bsphcl.co.in",
+        "bsphcl.co.in"
+      ],
+      "listings": [
+        {
+          "id": "bsphcl-recruitment",
+          "url": "https://www.bsphcl.co.in/Recruitment.aspx",
+          "method": "GET",
+          "parser": "postback"
+        }
+      ],
+      "categoryFilter": {
+        "scope": "recruitment_page"
+      },
+      "statusNote": "ASP.NET __doPostBack listing (no direct PDF hrefs); needs a browser/postback runner."
+    },
+    {
+      "id": "IN-BIHAR-AIIMS-PATNA",
+      "name": "AIIMS Patna",
+      "authority": "All India Institute of Medical Sciences, Patna",
+      "category": "health",
+      "tier": 2,
+      "active": false,
+      "status": "needs_browser",
+      "pollMinutes": 360,
+      "adapter": "generic",
+      "allowedHosts": [
+        "aiimspatna.edu.in",
+        "www.aiimspatna.edu.in"
+      ],
+      "listings": [
+        {
+          "id": "aiims-recruitment",
+          "url": "https://aiimspatna.edu.in/recruitment",
+          "method": "GET",
+          "parser": "js"
+        }
+      ],
+      "categoryFilter": {
+        "scope": "recruitment_page"
+      },
+      "statusNote": "Sucuri JS challenge (307 loop to /null) blocks non-browser clients."
+    },
+    {
+      "id": "IN-BIHAR-CUSB",
+      "name": "Central University of South Bihar (CUSB)",
+      "authority": "CUSB, Gaya",
+      "category": "university",
+      "tier": 2,
+      "active": false,
+      "status": "unverified",
+      "pollMinutes": 360,
+      "adapter": "generic",
+      "allowedHosts": [
+        "www.cusb.ac.in",
+        "cusb.ac.in"
+      ],
+      "listings": [
+        {
+          "id": "cusb-recruitment",
+          "url": "https://www.cusb.ac.in/index.php/recruitment",
+          "method": "GET",
+          "parser": "js"
+        }
+      ],
+      "categoryFilter": {
+        "scope": "recruitment_page"
+      },
+      "statusNote": "Connect timeout from the verification host; listing structure not confirmed."
+    },
+    {
+      "id": "IN-BIHAR-RRB-PATNA",
+      "name": "Railway Recruitment Board, Patna",
+      "authority": "RRB Patna (Ministry of Railways)",
+      "category": "central",
+      "tier": 2,
+      "active": false,
+      "status": "unverified",
+      "pollMinutes": 360,
+      "adapter": "generic",
+      "allowedHosts": [
+        "www.rrbpatna.gov.in",
+        "rrbpatna.gov.in"
+      ],
+      "listings": [
+        {
+          "id": "rrbpatna-notifications",
+          "url": "https://www.rrbpatna.gov.in/",
+          "method": "GET",
+          "parser": "js"
+        }
+      ],
+      "categoryFilter": {
+        "scope": "recruitment_page"
+      },
+      "statusNote": "getdata?...category=Notification endpoint not captured; host unreachable from verification host. National RRB notices are covered by IN-CENTRAL-RRB."
+    },
+    {
+      "id": "IN-BIHAR-RRB-MUZAFFARPUR",
+      "name": "Railway Recruitment Board, Muzaffarpur",
+      "authority": "RRB Muzaffarpur (Ministry of Railways)",
+      "category": "central",
+      "tier": 2,
+      "active": false,
+      "status": "unverified",
+      "pollMinutes": 360,
+      "adapter": "generic",
+      "allowedHosts": [
+        "www.rrbmuzaffarpur.gov.in",
+        "rrbmuzaffarpur.gov.in"
+      ],
+      "listings": [
+        {
+          "id": "rrbmuz-notifications",
+          "url": "https://www.rrbmuzaffarpur.gov.in/",
+          "method": "GET",
+          "parser": "js"
+        }
+      ],
+      "categoryFilter": {
+        "scope": "recruitment_page"
+      },
+      "statusNote": "Same as RRB Patna."
+    },
+    {
+      "id": "IN-BIHAR-DIST-ARARIA",
+      "name": "District Administration Araria",
+      "authority": "Office of the District Magistrate, Araria",
+      "category": "district",
+      "tier": 3,
+      "active": true,
+      "status": "verified",
+      "pollMinutes": 180,
+      "adapter": "generic",
+      "allowedHosts": [
+        "araria.nic.in",
+        "cdn.s3waas.gov.in/s368ce199ec2c5517597ce0a4d89620f55/"
+      ],
+      "listings": [
+        {
+          "id": "dist-araria-recruitment",
+          "url": "https://araria.nic.in/notice_category/recruitment/",
+          "method": "GET",
+          "parser": "s3waas",
+          "maxPages": 2
+        }
+      ],
+      "categoryFilter": {
+        "scope": "recruitment_page"
+      }
+    },
+    {
+      "id": "IN-BIHAR-DIST-ARWAL",
+      "name": "District Administration Arwal",
+      "authority": "Office of the District Magistrate, Arwal",
+      "category": "district",
+      "tier": 3,
+      "active": true,
+      "status": "verified",
+      "pollMinutes": 180,
+      "adapter": "generic",
+      "allowedHosts": [
+        "arwal.nic.in",
+        "cdn.s3waas.gov.in/s366808e327dc79d135ba18e051673d906/"
+      ],
+      "listings": [
+        {
+          "id": "dist-arwal-recruitment",
+          "url": "https://arwal.nic.in/notice_category/recruitment/",
+          "method": "GET",
+          "parser": "s3waas",
+          "maxPages": 2
+        }
+      ],
+      "categoryFilter": {
+        "scope": "recruitment_page"
+      }
+    },
+    {
+      "id": "IN-BIHAR-DIST-AURANGABAD",
+      "name": "District Administration Aurangabad",
+      "authority": "Office of the District Magistrate, Aurangabad",
+      "category": "district",
+      "tier": 3,
+      "active": true,
+      "status": "verified",
+      "pollMinutes": 180,
+      "adapter": "generic",
+      "allowedHosts": [
+        "aurangabad.bih.nic.in",
+        "cdn.s3waas.gov.in/s3250cf8b51c773f3f8dc8b4be867a9a02/"
+      ],
+      "listings": [
+        {
+          "id": "dist-aurangabad-recruitment",
+          "url": "https://aurangabad.bih.nic.in/notice_category/recruitment/",
+          "method": "GET",
+          "parser": "s3waas",
+          "maxPages": 2
+        }
+      ],
+      "categoryFilter": {
+        "scope": "recruitment_page"
+      }
+    },
+    {
+      "id": "IN-BIHAR-DIST-BANKA",
+      "name": "District Administration Banka",
+      "authority": "Office of the District Magistrate, Banka",
+      "category": "district",
+      "tier": 3,
+      "active": true,
+      "status": "verified",
+      "pollMinutes": 180,
+      "adapter": "generic",
+      "allowedHosts": [
+        "banka.nic.in",
+        "cdn.s3waas.gov.in/s39c838d2e45b2ad1094d42f4ef36764f6/"
+      ],
+      "listings": [
+        {
+          "id": "dist-banka-recruitment",
+          "url": "https://banka.nic.in/notice_category/recruitment/",
+          "method": "GET",
+          "parser": "s3waas",
+          "maxPages": 2
+        }
+      ],
+      "categoryFilter": {
+        "scope": "recruitment_page"
+      }
+    },
+    {
+      "id": "IN-BIHAR-DIST-BEGUSARAI",
+      "name": "District Administration Begusarai",
+      "authority": "Office of the District Magistrate, Begusarai",
+      "category": "district",
+      "tier": 3,
+      "active": true,
+      "status": "verified",
+      "pollMinutes": 180,
+      "adapter": "generic",
+      "allowedHosts": [
+        "begusarai.nic.in",
+        "cdn.s3waas.gov.in/s3f4be00279ee2e0a53eafdaa94a151e2c/"
+      ],
+      "listings": [
+        {
+          "id": "dist-begusarai-recruitment",
+          "url": "https://begusarai.nic.in/notice_category/recruitment/",
+          "method": "GET",
+          "parser": "s3waas",
+          "maxPages": 2
+        }
+      ],
+      "categoryFilter": {
+        "scope": "recruitment_page"
+      }
+    },
+    {
+      "id": "IN-BIHAR-DIST-BHAGALPUR",
+      "name": "District Administration Bhagalpur",
+      "authority": "Office of the District Magistrate, Bhagalpur",
+      "category": "district",
+      "tier": 3,
+      "active": true,
+      "status": "verified",
+      "pollMinutes": 180,
+      "adapter": "generic",
+      "allowedHosts": [
+        "bhagalpur.nic.in",
+        "cdn.s3waas.gov.in/s3c52f1bd66cc19d05628bd8bf27af3ad6/"
+      ],
+      "listings": [
+        {
+          "id": "dist-bhagalpur-recruitment",
+          "url": "https://bhagalpur.nic.in/notice_category/recruitment/",
+          "method": "GET",
+          "parser": "s3waas",
+          "maxPages": 2
+        }
+      ],
+      "categoryFilter": {
+        "scope": "recruitment_page"
+      }
+    },
+    {
+      "id": "IN-BIHAR-DIST-BHOJPUR",
+      "name": "District Administration Bhojpur",
+      "authority": "Office of the District Magistrate, Bhojpur",
+      "category": "district",
+      "tier": 3,
+      "active": true,
+      "status": "verified",
+      "pollMinutes": 180,
+      "adapter": "generic",
+      "allowedHosts": [
+        "bhojpur.nic.in",
+        "cdn.s3waas.gov.in/s30deb1c54814305ca9ad266f53bc82511/"
+      ],
+      "listings": [
+        {
+          "id": "dist-bhojpur-recruitment",
+          "url": "https://bhojpur.nic.in/notice_category/recruitment/",
+          "method": "GET",
+          "parser": "s3waas",
+          "maxPages": 2
+        }
+      ],
+      "categoryFilter": {
+        "scope": "recruitment_page"
+      }
+    },
+    {
+      "id": "IN-BIHAR-DIST-BUXAR",
+      "name": "District Administration Buxar",
+      "authority": "Office of the District Magistrate, Buxar",
+      "category": "district",
+      "tier": 3,
+      "active": true,
+      "status": "verified",
+      "pollMinutes": 180,
+      "adapter": "generic",
+      "allowedHosts": [
+        "buxar.nic.in",
+        "cdn.s3waas.gov.in/s34f4adcbf8c6f66dcfc8a3282ac2bf10a/"
+      ],
+      "listings": [
+        {
+          "id": "dist-buxar-recruitment",
+          "url": "https://buxar.nic.in/notice_category/recruitment/",
+          "method": "GET",
+          "parser": "s3waas",
+          "maxPages": 2
+        }
+      ],
+      "categoryFilter": {
+        "scope": "recruitment_page"
+      }
+    },
+    {
+      "id": "IN-BIHAR-DIST-DARBHANGA",
+      "name": "District Administration Darbhanga",
+      "authority": "Office of the District Magistrate, Darbhanga",
+      "category": "district",
+      "tier": 3,
+      "active": true,
+      "status": "verified",
+      "pollMinutes": 180,
+      "adapter": "generic",
+      "allowedHosts": [
+        "darbhanga.nic.in",
+        "cdn.s3waas.gov.in/s3beed13602b9b0e6ecb5b568ff5058f07/"
+      ],
+      "listings": [
+        {
+          "id": "dist-darbhanga-recruitment",
+          "url": "https://darbhanga.nic.in/notice_category/recruitment/",
+          "method": "GET",
+          "parser": "s3waas",
+          "maxPages": 2
+        }
+      ],
+      "categoryFilter": {
+        "scope": "recruitment_page"
+      }
+    },
+    {
+      "id": "IN-BIHAR-DIST-EASTCHAMPARAN",
+      "name": "District Administration East Champaran (Motihari)",
+      "authority": "Office of the District Magistrate, East Champaran (Motihari)",
+      "category": "district",
+      "tier": 3,
+      "active": true,
+      "status": "verified",
+      "pollMinutes": 180,
+      "adapter": "generic",
+      "allowedHosts": [
+        "eastchamparan.nic.in",
+        "cdn.s3waas.gov.in/s3bac9162b47c56fc8a4d2a519803d51b3/"
+      ],
+      "listings": [
+        {
+          "id": "dist-eastchamparan-recruitment",
+          "url": "https://eastchamparan.nic.in/notice_category/recruitment/",
+          "method": "GET",
+          "parser": "s3waas",
+          "maxPages": 2
+        }
+      ],
+      "categoryFilter": {
+        "scope": "recruitment_page"
+      }
+    },
+    {
+      "id": "IN-BIHAR-DIST-GAYA",
+      "name": "District Administration Gaya",
+      "authority": "Office of the District Magistrate, Gaya",
+      "category": "district",
+      "tier": 3,
+      "active": true,
+      "status": "verified",
+      "pollMinutes": 180,
+      "adapter": "generic",
+      "allowedHosts": [
+        "gaya.nic.in",
+        "cdn.s3waas.gov.in/s358a2fc6ed39fd083f55d4182bf88826d/"
+      ],
+      "listings": [
+        {
+          "id": "dist-gaya-recruitment",
+          "url": "https://gaya.nic.in/notice_category/recruitment/",
+          "method": "GET",
+          "parser": "s3waas",
+          "maxPages": 2
+        }
+      ],
+      "categoryFilter": {
+        "scope": "recruitment_page"
+      }
+    },
+    {
+      "id": "IN-BIHAR-DIST-GOPALGANJ",
+      "name": "District Administration Gopalganj",
+      "authority": "Office of the District Magistrate, Gopalganj",
+      "category": "district",
+      "tier": 3,
+      "active": true,
+      "status": "verified",
+      "pollMinutes": 180,
+      "adapter": "generic",
+      "allowedHosts": [
+        "gopalganj.nic.in",
+        "cdn.s3waas.gov.in/s3f387624df552cea2f369918c5e1e12bc/"
+      ],
+      "listings": [
+        {
+          "id": "dist-gopalganj-recruitment",
+          "url": "https://gopalganj.nic.in/notice_category/recruitment/",
+          "method": "GET",
+          "parser": "s3waas",
+          "maxPages": 2
+        }
+      ],
+      "categoryFilter": {
+        "scope": "recruitment_page"
+      }
+    },
+    {
+      "id": "IN-BIHAR-DIST-JAMUI",
+      "name": "District Administration Jamui",
+      "authority": "Office of the District Magistrate, Jamui",
+      "category": "district",
+      "tier": 3,
+      "active": true,
+      "status": "verified",
+      "pollMinutes": 180,
+      "adapter": "generic",
+      "allowedHosts": [
+        "jamui.nic.in",
+        "cdn.s3waas.gov.in/s337bc2f75bf1bcfe8450a1a41c200364c/"
+      ],
+      "listings": [
+        {
+          "id": "dist-jamui-recruitment",
+          "url": "https://jamui.nic.in/notice_category/recruitment/",
+          "method": "GET",
+          "parser": "s3waas",
+          "maxPages": 2
+        }
+      ],
+      "categoryFilter": {
+        "scope": "recruitment_page"
+      }
+    },
+    {
+      "id": "IN-BIHAR-DIST-JEHANABAD",
+      "name": "District Administration Jehanabad",
+      "authority": "Office of the District Magistrate, Jehanabad",
+      "category": "district",
+      "tier": 3,
+      "active": true,
+      "status": "unverified",
+      "pollMinutes": 180,
+      "adapter": "generic",
+      "allowedHosts": [
+        "jehanabad.nic.in",
+        "cdn.s3waas.gov.in/s34e4b5fbbbb602b6d35bea8460aa8f8e5/"
+      ],
+      "listings": [
+        {
+          "id": "dist-jehanabad-recruitment",
+          "url": "https://jehanabad.nic.in/notice_category/recruitment/",
+          "method": "GET",
+          "parser": "s3waas",
+          "maxPages": 2
+        }
+      ],
+      "categoryFilter": {
+        "scope": "recruitment_page"
+      },
+      "statusNote": "Listing timed out from the verification host on 2026-12-10; S3WaaS site hash taken from the DNS CNAME. Health backoff applies."
+    },
+    {
+      "id": "IN-BIHAR-DIST-KAIMUR",
+      "name": "District Administration Kaimur (Bhabua)",
+      "authority": "Office of the District Magistrate, Kaimur (Bhabua)",
+      "category": "district",
+      "tier": 3,
+      "active": true,
+      "status": "verified",
+      "pollMinutes": 180,
+      "adapter": "generic",
+      "allowedHosts": [
+        "kaimur.nic.in",
+        "cdn.s3waas.gov.in/s3daca41214b39c5dc66674d09081940f0/"
+      ],
+      "listings": [
+        {
+          "id": "dist-kaimur-recruitment",
+          "url": "https://kaimur.nic.in/notice_category/recruitment/",
+          "method": "GET",
+          "parser": "s3waas",
+          "maxPages": 2
+        }
+      ],
+      "categoryFilter": {
+        "scope": "recruitment_page"
+      }
+    },
+    {
+      "id": "IN-BIHAR-DIST-KATIHAR",
+      "name": "District Administration Katihar",
+      "authority": "Office of the District Magistrate, Katihar",
+      "category": "district",
+      "tier": 3,
+      "active": true,
+      "status": "verified",
+      "pollMinutes": 180,
+      "adapter": "generic",
+      "allowedHosts": [
+        "katihar.nic.in",
+        "cdn.s3waas.gov.in/s3b5b41fac0361d157d9673ecb926af5ae/"
+      ],
+      "listings": [
+        {
+          "id": "dist-katihar-recruitment",
+          "url": "https://katihar.nic.in/notice_category/recruitment/",
+          "method": "GET",
+          "parser": "s3waas",
+          "maxPages": 2
+        }
+      ],
+      "categoryFilter": {
+        "scope": "recruitment_page"
+      }
+    },
+    {
+      "id": "IN-BIHAR-DIST-KHAGARIA",
+      "name": "District Administration Khagaria",
+      "authority": "Office of the District Magistrate, Khagaria",
+      "category": "district",
+      "tier": 3,
+      "active": true,
+      "status": "unverified",
+      "pollMinutes": 180,
+      "adapter": "generic",
+      "allowedHosts": [
+        "khagaria.nic.in",
+        "cdn.s3waas.gov.in/s3d61e4bbd6393c9111e6526ea173a7c8b/"
+      ],
+      "listings": [
+        {
+          "id": "dist-khagaria-recruitment",
+          "url": "https://khagaria.nic.in/notice_category/recruitment/",
+          "method": "GET",
+          "parser": "s3waas",
+          "maxPages": 2
+        }
+      ],
+      "categoryFilter": {
+        "scope": "recruitment_page"
+      },
+      "statusNote": "Listing timed out from the verification host on 2026-12-10; S3WaaS site hash taken from the DNS CNAME. Health backoff applies."
+    },
+    {
+      "id": "IN-BIHAR-DIST-KISHANGANJ",
+      "name": "District Administration Kishanganj",
+      "authority": "Office of the District Magistrate, Kishanganj",
+      "category": "district",
+      "tier": 3,
+      "active": true,
+      "status": "verified",
+      "pollMinutes": 180,
+      "adapter": "generic",
+      "allowedHosts": [
+        "kishanganj.nic.in",
+        "cdn.s3waas.gov.in/s31bb91f73e9d31ea2830a5e73ce3ed328/"
+      ],
+      "listings": [
+        {
+          "id": "dist-kishanganj-recruitment",
+          "url": "https://kishanganj.nic.in/notice_category/recruitment/",
+          "method": "GET",
+          "parser": "s3waas",
+          "maxPages": 2
+        }
+      ],
+      "categoryFilter": {
+        "scope": "recruitment_page"
+      }
+    },
+    {
+      "id": "IN-BIHAR-DIST-LAKHISARAI",
+      "name": "District Administration Lakhisarai",
+      "authority": "Office of the District Magistrate, Lakhisarai",
+      "category": "district",
+      "tier": 3,
+      "active": true,
+      "status": "unverified",
+      "pollMinutes": 180,
+      "adapter": "generic",
+      "allowedHosts": [
+        "lakhisarai.nic.in",
+        "cdn.s3waas.gov.in/s3d64a340bcb633f536d56e51874281454/"
+      ],
+      "listings": [
+        {
+          "id": "dist-lakhisarai-recruitment",
+          "url": "https://lakhisarai.nic.in/notice_category/recruitment/",
+          "method": "GET",
+          "parser": "s3waas",
+          "maxPages": 2
+        }
+      ],
+      "categoryFilter": {
+        "scope": "recruitment_page"
+      },
+      "statusNote": "Listing timed out from the verification host on 2026-12-10; S3WaaS site hash taken from the DNS CNAME. Health backoff applies."
+    },
+    {
+      "id": "IN-BIHAR-DIST-MADHEPURA",
+      "name": "District Administration Madhepura",
+      "authority": "Office of the District Magistrate, Madhepura",
+      "category": "district",
+      "tier": 3,
+      "active": true,
+      "status": "verified",
+      "pollMinutes": 180,
+      "adapter": "generic",
+      "allowedHosts": [
+        "madhepura.nic.in",
+        "cdn.s3waas.gov.in/s3138bb0696595b338afbab333c555292a/"
+      ],
+      "listings": [
+        {
+          "id": "dist-madhepura-recruitment",
+          "url": "https://madhepura.nic.in/notice_category/recruitment/",
+          "method": "GET",
+          "parser": "s3waas",
+          "maxPages": 2
+        }
+      ],
+      "categoryFilter": {
+        "scope": "recruitment_page"
+      }
+    },
+    {
+      "id": "IN-BIHAR-DIST-MADHUBANI",
+      "name": "District Administration Madhubani",
+      "authority": "Office of the District Magistrate, Madhubani",
+      "category": "district",
+      "tier": 3,
+      "active": true,
+      "status": "verified",
+      "pollMinutes": 180,
+      "adapter": "generic",
+      "allowedHosts": [
+        "madhubani.nic.in",
+        "cdn.s3waas.gov.in/s35ef0b4eba35ab2d6180b0bca7e46b6f9/"
+      ],
+      "listings": [
+        {
+          "id": "dist-madhubani-recruitment",
+          "url": "https://madhubani.nic.in/notice_category/recruitment/",
+          "method": "GET",
+          "parser": "s3waas",
+          "maxPages": 2
+        }
+      ],
+      "categoryFilter": {
+        "scope": "recruitment_page"
+      }
+    },
+    {
+      "id": "IN-BIHAR-DIST-MUNGER",
+      "name": "District Administration Munger",
+      "authority": "Office of the District Magistrate, Munger",
+      "category": "district",
+      "tier": 3,
+      "active": true,
+      "status": "verified",
+      "pollMinutes": 180,
+      "adapter": "generic",
+      "allowedHosts": [
+        "munger.nic.in",
+        "cdn.s3waas.gov.in/s3e0c641195b27425bb056ac56f8953d24/"
+      ],
+      "listings": [
+        {
+          "id": "dist-munger-recruitment",
+          "url": "https://munger.nic.in/notice_category/recruitment/",
+          "method": "GET",
+          "parser": "s3waas",
+          "maxPages": 2
+        }
+      ],
+      "categoryFilter": {
+        "scope": "recruitment_page"
+      }
+    },
+    {
+      "id": "IN-BIHAR-DIST-MUZAFFARPUR",
+      "name": "District Administration Muzaffarpur",
+      "authority": "Office of the District Magistrate, Muzaffarpur",
+      "category": "district",
+      "tier": 3,
+      "active": true,
+      "status": "verified",
+      "pollMinutes": 180,
+      "adapter": "generic",
+      "allowedHosts": [
+        "muzaffarpur.nic.in",
+        "cdn.s3waas.gov.in/s38c19f571e251e61cb8dd3612f26d5ecf/"
+      ],
+      "listings": [
+        {
+          "id": "dist-muzaffarpur-recruitment",
+          "url": "https://muzaffarpur.nic.in/notice_category/recruitment/",
+          "method": "GET",
+          "parser": "s3waas",
+          "maxPages": 2
+        }
+      ],
+      "categoryFilter": {
+        "scope": "recruitment_page"
+      }
+    },
+    {
+      "id": "IN-BIHAR-DIST-NALANDA",
+      "name": "District Administration Nalanda",
+      "authority": "Office of the District Magistrate, Nalanda",
+      "category": "district",
+      "tier": 3,
+      "active": true,
+      "status": "verified",
+      "pollMinutes": 180,
+      "adapter": "generic",
+      "allowedHosts": [
+        "nalanda.nic.in",
+        "cdn.s3waas.gov.in/s3f85454e8279be180185cac7d243c5eb3/"
+      ],
+      "listings": [
+        {
+          "id": "dist-nalanda-recruitment",
+          "url": "https://nalanda.nic.in/en/notice_category/recruitment/",
+          "method": "GET",
+          "parser": "s3waas",
+          "maxPages": 2
+        }
+      ],
+      "categoryFilter": {
+        "scope": "recruitment_page"
+      }
+    },
+    {
+      "id": "IN-BIHAR-DIST-NAWADA",
+      "name": "District Administration Nawada",
+      "authority": "Office of the District Magistrate, Nawada",
+      "category": "district",
+      "tier": 3,
+      "active": true,
+      "status": "verified",
+      "pollMinutes": 180,
+      "adapter": "generic",
+      "allowedHosts": [
+        "nawada.nic.in",
+        "cdn.s3waas.gov.in/s3a4f23670e1833f3fdb077ca70bbd5d66/"
+      ],
+      "listings": [
+        {
+          "id": "dist-nawada-recruitment",
+          "url": "https://nawada.nic.in/notice_category/recruitment/",
+          "method": "GET",
+          "parser": "s3waas",
+          "maxPages": 2
+        }
+      ],
+      "categoryFilter": {
+        "scope": "recruitment_page"
+      }
+    },
+    {
+      "id": "IN-BIHAR-DIST-PATNA",
+      "name": "District Administration Patna",
+      "authority": "Office of the District Magistrate, Patna",
+      "category": "district",
+      "tier": 3,
+      "active": true,
+      "status": "verified",
+      "pollMinutes": 180,
+      "adapter": "generic",
+      "allowedHosts": [
+        "patna.nic.in",
+        "cdn.s3waas.gov.in/s3fb7b9ffa5462084c5f4e7e85a093e6d7/"
+      ],
+      "listings": [
+        {
+          "id": "dist-patna-recruitment",
+          "url": "https://patna.nic.in/notice_category/recruitment/",
+          "method": "GET",
+          "parser": "s3waas",
+          "maxPages": 2
+        }
+      ],
+      "categoryFilter": {
+        "scope": "recruitment_page"
+      }
+    },
+    {
+      "id": "IN-BIHAR-DIST-PURNEA",
+      "name": "District Administration Purnea",
+      "authority": "Office of the District Magistrate, Purnea",
+      "category": "district",
+      "tier": 3,
+      "active": true,
+      "status": "verified",
+      "pollMinutes": 180,
+      "adapter": "generic",
+      "allowedHosts": [
+        "purnea.nic.in",
+        "cdn.s3waas.gov.in/s300ec53c4682d36f5c4359f4ae7bd7ba1/"
+      ],
+      "listings": [
+        {
+          "id": "dist-purnea-recruitment",
+          "url": "https://purnea.nic.in/notice_category/recruitments/",
+          "method": "GET",
+          "parser": "s3waas",
+          "maxPages": 2
+        }
+      ],
+      "categoryFilter": {
+        "scope": "recruitment_page"
+      }
+    },
+    {
+      "id": "IN-BIHAR-DIST-ROHTAS",
+      "name": "District Administration Rohtas",
+      "authority": "Office of the District Magistrate, Rohtas",
+      "category": "district",
+      "tier": 3,
+      "active": true,
+      "status": "verified",
+      "pollMinutes": 180,
+      "adapter": "generic",
+      "allowedHosts": [
+        "rohtas.nic.in",
+        "cdn.s3waas.gov.in/s3cbcb58ac2e496207586df2854b17995f/"
+      ],
+      "listings": [
+        {
+          "id": "dist-rohtas-recruitment",
+          "url": "https://rohtas.nic.in/notice_category/recruitment/",
+          "method": "GET",
+          "parser": "s3waas",
+          "maxPages": 2
+        }
+      ],
+      "categoryFilter": {
+        "scope": "recruitment_page"
+      }
+    },
+    {
+      "id": "IN-BIHAR-DIST-SAHARSA",
+      "name": "District Administration Saharsa",
+      "authority": "Office of the District Magistrate, Saharsa",
+      "category": "district",
+      "tier": 3,
+      "active": true,
+      "status": "verified",
+      "pollMinutes": 180,
+      "adapter": "generic",
+      "allowedHosts": [
+        "saharsa.nic.in",
+        "cdn.s3waas.gov.in/s38eefcfdf5990e441f0fb6f3fad709e21/"
+      ],
+      "listings": [
+        {
+          "id": "dist-saharsa-recruitment",
+          "url": "https://saharsa.nic.in/notice_category/recruitment/",
+          "method": "GET",
+          "parser": "s3waas",
+          "maxPages": 2
+        }
+      ],
+      "categoryFilter": {
+        "scope": "recruitment_page"
+      }
+    },
+    {
+      "id": "IN-BIHAR-DIST-SAMASTIPUR",
+      "name": "District Administration Samastipur",
+      "authority": "Office of the District Magistrate, Samastipur",
+      "category": "district",
+      "tier": 3,
+      "active": true,
+      "status": "verified",
+      "pollMinutes": 180,
+      "adapter": "generic",
+      "allowedHosts": [
+        "samastipur.nic.in",
+        "cdn.s3waas.gov.in/s32838023a778dfaecdc212708f721b788/"
+      ],
+      "listings": [
+        {
+          "id": "dist-samastipur-recruitment",
+          "url": "https://samastipur.nic.in/notice_category/recruitment/",
+          "method": "GET",
+          "parser": "s3waas",
+          "maxPages": 2
+        }
+      ],
+      "categoryFilter": {
+        "scope": "recruitment_page"
+      }
+    },
+    {
+      "id": "IN-BIHAR-DIST-SARAN",
+      "name": "District Administration Saran (Chhapra)",
+      "authority": "Office of the District Magistrate, Saran (Chhapra)",
+      "category": "district",
+      "tier": 3,
+      "active": true,
+      "status": "verified",
+      "pollMinutes": 180,
+      "adapter": "generic",
+      "allowedHosts": [
+        "saran.nic.in",
+        "cdn.s3waas.gov.in/s3a49e9411d64ff53eccfdd09ad10a15b3/"
+      ],
+      "listings": [
+        {
+          "id": "dist-saran-recruitment",
+          "url": "https://saran.nic.in/notice_category/recruitment/",
+          "method": "GET",
+          "parser": "s3waas",
+          "maxPages": 2
+        }
+      ],
+      "categoryFilter": {
+        "scope": "recruitment_page"
+      }
+    },
+    {
+      "id": "IN-BIHAR-DIST-SHEIKHPURA",
+      "name": "District Administration Sheikhpura",
+      "authority": "Office of the District Magistrate, Sheikhpura",
+      "category": "district",
+      "tier": 3,
+      "active": true,
+      "status": "verified",
+      "pollMinutes": 180,
+      "adapter": "generic",
+      "allowedHosts": [
+        "sheikhpura.nic.in",
+        "cdn.s3waas.gov.in/s30bb4aec1710521c12ee76289d9440817/"
+      ],
+      "listings": [
+        {
+          "id": "dist-sheikhpura-recruitment",
+          "url": "https://sheikhpura.nic.in/notice_category/recruitment/",
+          "method": "GET",
+          "parser": "s3waas",
+          "maxPages": 2
+        }
+      ],
+      "categoryFilter": {
+        "scope": "recruitment_page"
+      }
+    },
+    {
+      "id": "IN-BIHAR-DIST-SHEOHAR",
+      "name": "District Administration Sheohar",
+      "authority": "Office of the District Magistrate, Sheohar",
+      "category": "district",
+      "tier": 3,
+      "active": true,
+      "status": "verified",
+      "pollMinutes": 180,
+      "adapter": "generic",
+      "allowedHosts": [
+        "sheohar.nic.in",
+        "cdn.s3waas.gov.in/s34f6ffe13a5d75b2d6a3923922b3922e5/"
+      ],
+      "listings": [
+        {
+          "id": "dist-sheohar-recruitment",
+          "url": "https://sheohar.nic.in/notice_category/recruitment/",
+          "method": "GET",
+          "parser": "s3waas",
+          "maxPages": 2
+        }
+      ],
+      "categoryFilter": {
+        "scope": "recruitment_page"
+      }
+    },
+    {
+      "id": "IN-BIHAR-DIST-SITAMARHI",
+      "name": "District Administration Sitamarhi",
+      "authority": "Office of the District Magistrate, Sitamarhi",
+      "category": "district",
+      "tier": 3,
+      "active": true,
+      "status": "verified",
+      "pollMinutes": 180,
+      "adapter": "generic",
+      "allowedHosts": [
+        "sitamarhi.nic.in",
+        "cdn.s3waas.gov.in/s3140f6969d5213fd0ece03148e62e461e/"
+      ],
+      "listings": [
+        {
+          "id": "dist-sitamarhi-recruitment",
+          "url": "https://sitamarhi.nic.in/notice_category/recruitment/",
+          "method": "GET",
+          "parser": "s3waas",
+          "maxPages": 2
+        }
+      ],
+      "categoryFilter": {
+        "scope": "recruitment_page"
+      }
+    },
+    {
+      "id": "IN-BIHAR-DIST-SIWAN",
+      "name": "District Administration Siwan",
+      "authority": "Office of the District Magistrate, Siwan",
+      "category": "district",
+      "tier": 3,
+      "active": true,
+      "status": "verified",
+      "pollMinutes": 180,
+      "adapter": "generic",
+      "allowedHosts": [
+        "siwan.nic.in",
+        "cdn.s3waas.gov.in/s30d0fd7c6e093f7b804fa0150b875b868/"
+      ],
+      "listings": [
+        {
+          "id": "dist-siwan-recruitment",
+          "url": "https://siwan.nic.in/notice_category/recruitment/",
+          "method": "GET",
+          "parser": "s3waas",
+          "maxPages": 2
+        }
+      ],
+      "categoryFilter": {
+        "scope": "recruitment_page"
+      }
+    },
+    {
+      "id": "IN-BIHAR-DIST-SUPAUL",
+      "name": "District Administration Supaul",
+      "authority": "Office of the District Magistrate, Supaul",
+      "category": "district",
+      "tier": 3,
+      "active": true,
+      "status": "verified",
+      "pollMinutes": 180,
+      "adapter": "generic",
+      "allowedHosts": [
+        "supaul.nic.in",
+        "cdn.s3waas.gov.in/s367f7fb873eaf29526a11a9b7ac33bfac/"
+      ],
+      "listings": [
+        {
+          "id": "dist-supaul-recruitment",
+          "url": "https://supaul.nic.in/notice_category/recruitment/",
+          "method": "GET",
+          "parser": "s3waas",
+          "maxPages": 2
+        }
+      ],
+      "categoryFilter": {
+        "scope": "recruitment_page"
+      }
+    },
+    {
+      "id": "IN-BIHAR-DIST-VAISHALI",
+      "name": "District Administration Vaishali",
+      "authority": "Office of the District Magistrate, Vaishali",
+      "category": "district",
+      "tier": 3,
+      "active": true,
+      "status": "verified",
+      "pollMinutes": 180,
+      "adapter": "generic",
+      "allowedHosts": [
+        "vaishali.nic.in",
+        "cdn.s3waas.gov.in/s3285e19f20beded7d215102b49d5c09a0/"
+      ],
+      "listings": [
+        {
+          "id": "dist-vaishali-recruitment",
+          "url": "https://vaishali.nic.in/notice_category/recruitment/",
+          "method": "GET",
+          "parser": "s3waas",
+          "maxPages": 2
+        }
+      ],
+      "categoryFilter": {
+        "scope": "recruitment_page"
+      }
+    },
+    {
+      "id": "IN-BIHAR-DIST-WESTCHAMPARAN",
+      "name": "District Administration West Champaran (Bettiah)",
+      "authority": "Office of the District Magistrate, West Champaran (Bettiah)",
+      "category": "district",
+      "tier": 3,
+      "active": true,
+      "status": "verified",
+      "pollMinutes": 180,
+      "adapter": "generic",
+      "allowedHosts": [
+        "westchamparan.nic.in",
+        "cdn.s3waas.gov.in/s3c6e19e830859f2cb9f7c8f8cacb8d2a6/"
+      ],
+      "listings": [
+        {
+          "id": "dist-westchamparan-recruitment",
+          "url": "https://westchamparan.nic.in/notice_category/recruitment/",
+          "method": "GET",
+          "parser": "s3waas",
+          "maxPages": 2
+        }
+      ],
+      "categoryFilter": {
+        "scope": "recruitment_page"
+      }
+    },
+    {
+      "id": "IN-BIHAR-DCOURT-ARARIA",
+      "name": "Civil Court Araria",
+      "authority": "District & Sessions Court, Araria",
+      "category": "district_court",
+      "tier": 3,
+      "active": true,
+      "status": "verified",
+      "pollMinutes": 360,
+      "adapter": "generic",
+      "allowedHosts": [
+        "araria.dcourts.gov.in",
+        "cdnbbsr.s3waas.gov.in/s3ec044a533591763dfa743a13affab1a8/"
+      ],
+      "listings": [
+        {
+          "id": "dcourt-araria-recruitments",
+          "url": "https://araria.dcourts.gov.in/notice-category/recruitments/",
+          "method": "GET",
+          "parser": "s3waas",
+          "maxPages": 2
+        }
+      ],
+      "categoryFilter": {
+        "scope": "recruitment_page"
+      }
+    },
+    {
+      "id": "IN-BIHAR-DCOURT-AURANGABAD",
+      "name": "Civil Court Aurangabad",
+      "authority": "District & Sessions Court, Aurangabad",
+      "category": "district_court",
+      "tier": 3,
+      "active": true,
+      "status": "verified",
+      "pollMinutes": 360,
+      "adapter": "generic",
+      "allowedHosts": [
+        "aurangabad.dcourts.gov.in",
+        "cdnbbsr.s3waas.gov.in/s3ec016ad4174eba19ecb5fed17411a34f/"
+      ],
+      "listings": [
+        {
+          "id": "dcourt-aurangabad-recruitments",
+          "url": "https://aurangabad.dcourts.gov.in/notice-category/recruitments/",
+          "method": "GET",
+          "parser": "s3waas",
+          "maxPages": 2
+        }
+      ],
+      "categoryFilter": {
+        "scope": "recruitment_page"
+      }
+    },
+    {
+      "id": "IN-BIHAR-DCOURT-BANKA",
+      "name": "Civil Court Banka",
+      "authority": "District & Sessions Court, Banka",
+      "category": "district_court",
+      "tier": 3,
+      "active": true,
+      "status": "verified",
+      "pollMinutes": 360,
+      "adapter": "generic",
+      "allowedHosts": [
+        "banka.dcourts.gov.in",
+        "cdnbbsr.s3waas.gov.in/s3ec059627c45df543c816a3ddf2d8ea68/"
+      ],
+      "listings": [
+        {
+          "id": "dcourt-banka-recruitments",
+          "url": "https://banka.dcourts.gov.in/notice-category/recruitments/",
+          "method": "GET",
+          "parser": "s3waas",
+          "maxPages": 2
+        }
+      ],
+      "categoryFilter": {
+        "scope": "recruitment_page"
+      }
+    },
+    {
+      "id": "IN-BIHAR-DCOURT-BEGUSARAI",
+      "name": "Civil Court Begusarai",
+      "authority": "District & Sessions Court, Begusarai",
+      "category": "district_court",
+      "tier": 3,
+      "active": true,
+      "status": "verified",
+      "pollMinutes": 360,
+      "adapter": "generic",
+      "allowedHosts": [
+        "begusarai.dcourts.gov.in",
+        "cdnbbsr.s3waas.gov.in/s3ec046c91724b896cdcf48285039ab05b/"
+      ],
+      "listings": [
+        {
+          "id": "dcourt-begusarai-recruitments",
+          "url": "https://begusarai.dcourts.gov.in/notice-category/recruitments/",
+          "method": "GET",
+          "parser": "s3waas",
+          "maxPages": 2
+        }
+      ],
+      "categoryFilter": {
+        "scope": "recruitment_page"
+      }
+    },
+    {
+      "id": "IN-BIHAR-DCOURT-BHAGALPUR",
+      "name": "Civil Court Bhagalpur",
+      "authority": "District & Sessions Court, Bhagalpur",
+      "category": "district_court",
+      "tier": 3,
+      "active": true,
+      "status": "verified",
+      "pollMinutes": 360,
+      "adapter": "generic",
+      "allowedHosts": [
+        "bhagalpur.dcourts.gov.in",
+        "cdnbbsr.s3waas.gov.in/s3ec043d324c2883882b15fa8fbe8f025a/"
+      ],
+      "listings": [
+        {
+          "id": "dcourt-bhagalpur-recruitments",
+          "url": "https://bhagalpur.dcourts.gov.in/notice-category/recruitments/",
+          "method": "GET",
+          "parser": "s3waas",
+          "maxPages": 2
+        }
+      ],
+      "categoryFilter": {
+        "scope": "recruitment_page"
+      }
+    },
+    {
+      "id": "IN-BIHAR-DCOURT-BHOJPUR",
+      "name": "Civil Court Bhojpur",
+      "authority": "District & Sessions Court, Bhojpur",
+      "category": "district_court",
+      "tier": 3,
+      "active": true,
+      "status": "verified",
+      "pollMinutes": 360,
+      "adapter": "generic",
+      "allowedHosts": [
+        "bhojpur.dcourts.gov.in",
+        "cdnbbsr.s3waas.gov.in/s3ec012bb0502c80b7432eee4c5847a5fd/"
+      ],
+      "listings": [
+        {
+          "id": "dcourt-bhojpur-recruitments",
+          "url": "https://bhojpur.dcourts.gov.in/notice-category/recruitments/",
+          "method": "GET",
+          "parser": "s3waas",
+          "maxPages": 2
+        }
+      ],
+      "categoryFilter": {
+        "scope": "recruitment_page"
+      }
+    },
+    {
+      "id": "IN-BIHAR-DCOURT-BUXAR",
+      "name": "Civil Court Buxar",
+      "authority": "District & Sessions Court, Buxar",
+      "category": "district_court",
+      "tier": 3,
+      "active": true,
+      "status": "verified",
+      "pollMinutes": 360,
+      "adapter": "generic",
+      "allowedHosts": [
+        "buxar.dcourts.gov.in",
+        "cdnbbsr.s3waas.gov.in/s3ec04f356355c1634839cf42769e7f309/"
+      ],
+      "listings": [
+        {
+          "id": "dcourt-buxar-recruitments",
+          "url": "https://buxar.dcourts.gov.in/notice-category/recruitments/",
+          "method": "GET",
+          "parser": "s3waas",
+          "maxPages": 2
+        }
+      ],
+      "categoryFilter": {
+        "scope": "recruitment_page"
+      }
+    },
+    {
+      "id": "IN-BIHAR-DCOURT-DARBHANGA",
+      "name": "Civil Court Darbhanga",
+      "authority": "District & Sessions Court, Darbhanga",
+      "category": "district_court",
+      "tier": 3,
+      "active": true,
+      "status": "verified",
+      "pollMinutes": 360,
+      "adapter": "generic",
+      "allowedHosts": [
+        "darbhanga.dcourts.gov.in",
+        "cdnbbsr.s3waas.gov.in/s3ec045abdf8b8520b71f3a528c7547ee9/"
+      ],
+      "listings": [
+        {
+          "id": "dcourt-darbhanga-recruitments",
+          "url": "https://darbhanga.dcourts.gov.in/notice-category/recruitments/",
+          "method": "GET",
+          "parser": "s3waas",
+          "maxPages": 2
+        }
+      ],
+      "categoryFilter": {
+        "scope": "recruitment_page"
+      }
+    },
+    {
+      "id": "IN-BIHAR-DCOURT-EASTCHAMPARAN",
+      "name": "Civil Court East Champaran (Motihari)",
+      "authority": "District & Sessions Court, East Champaran (Motihari)",
+      "category": "district_court",
+      "tier": 3,
+      "active": true,
+      "status": "verified",
+      "pollMinutes": 360,
+      "adapter": "generic",
+      "allowedHosts": [
+        "motihari.dcourts.gov.in",
+        "cdnbbsr.s3waas.gov.in/s3ec0461f2585b0ebcf1f532c4d1ec9a7d/"
+      ],
+      "listings": [
+        {
+          "id": "dcourt-eastchamparan-recruitments",
+          "url": "https://motihari.dcourts.gov.in/notice-category/recruitments/",
+          "method": "GET",
+          "parser": "s3waas",
+          "maxPages": 2
+        }
+      ],
+      "categoryFilter": {
+        "scope": "recruitment_page"
+      }
+    },
+    {
+      "id": "IN-BIHAR-DCOURT-GAYA",
+      "name": "Civil Court Gaya",
+      "authority": "District & Sessions Court, Gaya",
+      "category": "district_court",
+      "tier": 3,
+      "active": true,
+      "status": "verified",
+      "pollMinutes": 360,
+      "adapter": "generic",
+      "allowedHosts": [
+        "gaya.dcourts.gov.in",
+        "cdnbbsr.s3waas.gov.in/s3ec05fd4c2dc64ccb8496e6f1f94c85f3/"
+      ],
+      "listings": [
+        {
+          "id": "dcourt-gaya-recruitments",
+          "url": "https://gaya.dcourts.gov.in/notice-category/recruitments/",
+          "method": "GET",
+          "parser": "s3waas",
+          "maxPages": 2
+        }
+      ],
+      "categoryFilter": {
+        "scope": "recruitment_page"
+      }
+    },
+    {
+      "id": "IN-BIHAR-DCOURT-GOPALGANJ",
+      "name": "Civil Court Gopalganj",
+      "authority": "District & Sessions Court, Gopalganj",
+      "category": "district_court",
+      "tier": 3,
+      "active": true,
+      "status": "verified",
+      "pollMinutes": 360,
+      "adapter": "generic",
+      "allowedHosts": [
+        "gopalganj.dcourts.gov.in",
+        "cdnbbsr.s3waas.gov.in/s3ec051a551829d50f1400b0dab21fdd96/"
+      ],
+      "listings": [
+        {
+          "id": "dcourt-gopalganj-recruitments",
+          "url": "https://gopalganj.dcourts.gov.in/notice-category/recruitments/",
+          "method": "GET",
+          "parser": "s3waas",
+          "maxPages": 2
+        }
+      ],
+      "categoryFilter": {
+        "scope": "recruitment_page"
+      }
+    },
+    {
+      "id": "IN-BIHAR-DCOURT-JAMUI",
+      "name": "Civil Court Jamui",
+      "authority": "District & Sessions Court, Jamui",
+      "category": "district_court",
+      "tier": 3,
+      "active": true,
+      "status": "verified",
+      "pollMinutes": 360,
+      "adapter": "generic",
+      "allowedHosts": [
+        "jamui.dcourts.gov.in",
+        "cdnbbsr.s3waas.gov.in/s3ec04de7f47e09c8e05e6021ababdf6bc/"
+      ],
+      "listings": [
+        {
+          "id": "dcourt-jamui-recruitments",
+          "url": "https://jamui.dcourts.gov.in/notice-category/recruitments/",
+          "method": "GET",
+          "parser": "s3waas",
+          "maxPages": 2
+        }
+      ],
+      "categoryFilter": {
+        "scope": "recruitment_page"
+      }
+    },
+    {
+      "id": "IN-BIHAR-DCOURT-JEHANABAD",
+      "name": "Civil Court Jehanabad",
+      "authority": "District & Sessions Court, Jehanabad",
+      "category": "district_court",
+      "tier": 3,
+      "active": true,
+      "status": "verified",
+      "pollMinutes": 360,
+      "adapter": "generic",
+      "allowedHosts": [
+        "jehanabad.dcourts.gov.in",
+        "cdnbbsr.s3waas.gov.in/s3ec05398475c83b47075e8897a083e97e/"
+      ],
+      "listings": [
+        {
+          "id": "dcourt-jehanabad-recruitments",
+          "url": "https://jehanabad.dcourts.gov.in/notice-category/recruitments/",
+          "method": "GET",
+          "parser": "s3waas",
+          "maxPages": 2
+        }
+      ],
+      "categoryFilter": {
+        "scope": "recruitment_page"
+      }
+    },
+    {
+      "id": "IN-BIHAR-DCOURT-KAIMUR",
+      "name": "Civil Court Kaimur (Bhabua)",
+      "authority": "District & Sessions Court, Kaimur (Bhabua)",
+      "category": "district_court",
+      "tier": 3,
+      "active": true,
+      "status": "verified",
+      "pollMinutes": 360,
+      "adapter": "generic",
+      "allowedHosts": [
+        "bhabua.dcourts.gov.in",
+        "cdnbbsr.s3waas.gov.in/s3ec044fa91c19016cb1f807ea47b5a959/"
+      ],
+      "listings": [
+        {
+          "id": "dcourt-kaimur-recruitments",
+          "url": "https://bhabua.dcourts.gov.in/notice-category/recruitments/",
+          "method": "GET",
+          "parser": "s3waas",
+          "maxPages": 2
+        }
+      ],
+      "categoryFilter": {
+        "scope": "recruitment_page"
+      }
+    },
+    {
+      "id": "IN-BIHAR-DCOURT-KATIHAR",
+      "name": "Civil Court Katihar",
+      "authority": "District & Sessions Court, Katihar",
+      "category": "district_court",
+      "tier": 3,
+      "active": true,
+      "status": "verified",
+      "pollMinutes": 360,
+      "adapter": "generic",
+      "allowedHosts": [
+        "katihar.dcourts.gov.in",
+        "cdnbbsr.s3waas.gov.in/s3ec04703957b6dd9e3a7980e040bee50d/"
+      ],
+      "listings": [
+        {
+          "id": "dcourt-katihar-recruitments",
+          "url": "https://katihar.dcourts.gov.in/notice-category/recruitments/",
+          "method": "GET",
+          "parser": "s3waas",
+          "maxPages": 2
+        }
+      ],
+      "categoryFilter": {
+        "scope": "recruitment_page"
+      }
+    },
+    {
+      "id": "IN-BIHAR-DCOURT-KHAGARIA",
+      "name": "Civil Court Khagaria",
+      "authority": "District & Sessions Court, Khagaria",
+      "category": "district_court",
+      "tier": 3,
+      "active": true,
+      "status": "verified",
+      "pollMinutes": 360,
+      "adapter": "generic",
+      "allowedHosts": [
+        "khagaria.dcourts.gov.in",
+        "cdnbbsr.s3waas.gov.in/s3ec042e1b24a664f5e9c18f407b2f9c73/"
+      ],
+      "listings": [
+        {
+          "id": "dcourt-khagaria-recruitments",
+          "url": "https://khagaria.dcourts.gov.in/notice-category/recruitments/",
+          "method": "GET",
+          "parser": "s3waas",
+          "maxPages": 2
+        }
+      ],
+      "categoryFilter": {
+        "scope": "recruitment_page"
+      }
+    },
+    {
+      "id": "IN-BIHAR-DCOURT-KISHANGANJ",
+      "name": "Civil Court Kishanganj",
+      "authority": "District & Sessions Court, Kishanganj",
+      "category": "district_court",
+      "tier": 3,
+      "active": true,
+      "status": "verified",
+      "pollMinutes": 360,
+      "adapter": "generic",
+      "allowedHosts": [
+        "kishanganj.dcourts.gov.in",
+        "cdnbbsr.s3waas.gov.in/s3ec05c5b270a763686e776039618cc709/"
+      ],
+      "listings": [
+        {
+          "id": "dcourt-kishanganj-recruitments",
+          "url": "https://kishanganj.dcourts.gov.in/notice-category/recruitments/",
+          "method": "GET",
+          "parser": "s3waas",
+          "maxPages": 2
+        }
+      ],
+      "categoryFilter": {
+        "scope": "recruitment_page"
+      }
+    },
+    {
+      "id": "IN-BIHAR-DCOURT-LAKHISARAI",
+      "name": "Civil Court Lakhisarai",
+      "authority": "District & Sessions Court, Lakhisarai",
+      "category": "district_court",
+      "tier": 3,
+      "active": true,
+      "status": "verified",
+      "pollMinutes": 360,
+      "adapter": "generic",
+      "allowedHosts": [
+        "lakhisarai.dcourts.gov.in",
+        "cdnbbsr.s3waas.gov.in/s3ec05d8c9d05ec6e86d5bbad7a2f88a17/"
+      ],
+      "listings": [
+        {
+          "id": "dcourt-lakhisarai-recruitments",
+          "url": "https://lakhisarai.dcourts.gov.in/notice-category/recruitments/",
+          "method": "GET",
+          "parser": "s3waas",
+          "maxPages": 2
+        }
+      ],
+      "categoryFilter": {
+        "scope": "recruitment_page"
+      }
+    },
+    {
+      "id": "IN-BIHAR-DCOURT-MADHEPURA",
+      "name": "Civil Court Madhepura",
+      "authority": "District & Sessions Court, Madhepura",
+      "category": "district_court",
+      "tier": 3,
+      "active": true,
+      "status": "verified",
+      "pollMinutes": 360,
+      "adapter": "generic",
+      "allowedHosts": [
+        "madhepura.dcourts.gov.in",
+        "cdnbbsr.s3waas.gov.in/s3ec022227d753dc18505031869d446737/"
+      ],
+      "listings": [
+        {
+          "id": "dcourt-madhepura-recruitments",
+          "url": "https://madhepura.dcourts.gov.in/notice-category/recruitments/",
+          "method": "GET",
+          "parser": "s3waas",
+          "maxPages": 2
+        }
+      ],
+      "categoryFilter": {
+        "scope": "recruitment_page"
+      }
+    },
+    {
+      "id": "IN-BIHAR-DCOURT-MADHUBANI",
+      "name": "Civil Court Madhubani",
+      "authority": "District & Sessions Court, Madhubani",
+      "category": "district_court",
+      "tier": 3,
+      "active": true,
+      "status": "verified",
+      "pollMinutes": 360,
+      "adapter": "generic",
+      "allowedHosts": [
+        "madhubani.dcourts.gov.in",
+        "cdnbbsr.s3waas.gov.in/s3ec0548042b1dae4950fef2bd2aafa0b9/"
+      ],
+      "listings": [
+        {
+          "id": "dcourt-madhubani-recruitments",
+          "url": "https://madhubani.dcourts.gov.in/notice-category/recruitments/",
+          "method": "GET",
+          "parser": "s3waas",
+          "maxPages": 2
+        }
+      ],
+      "categoryFilter": {
+        "scope": "recruitment_page"
+      }
+    },
+    {
+      "id": "IN-BIHAR-DCOURT-MUNGER",
+      "name": "Civil Court Munger",
+      "authority": "District & Sessions Court, Munger",
+      "category": "district_court",
+      "tier": 3,
+      "active": true,
+      "status": "verified",
+      "pollMinutes": 360,
+      "adapter": "generic",
+      "allowedHosts": [
+        "munger.dcourts.gov.in",
+        "cdnbbsr.s3waas.gov.in/s3ec05afab3e9707435d6b0888b566d7ad/"
+      ],
+      "listings": [
+        {
+          "id": "dcourt-munger-recruitments",
+          "url": "https://munger.dcourts.gov.in/notice-category/recruitments/",
+          "method": "GET",
+          "parser": "s3waas",
+          "maxPages": 2
+        }
+      ],
+      "categoryFilter": {
+        "scope": "recruitment_page"
+      }
+    },
+    {
+      "id": "IN-BIHAR-DCOURT-MUZAFFARPUR",
+      "name": "Civil Court Muzaffarpur",
+      "authority": "District & Sessions Court, Muzaffarpur",
+      "category": "district_court",
+      "tier": 3,
+      "active": true,
+      "status": "verified",
+      "pollMinutes": 360,
+      "adapter": "generic",
+      "allowedHosts": [
+        "muzaffarpur.dcourts.gov.in",
+        "cdnbbsr.s3waas.gov.in/s3ec01b6e710870acb098e584277457ba8/"
+      ],
+      "listings": [
+        {
+          "id": "dcourt-muzaffarpur-recruitments",
+          "url": "https://muzaffarpur.dcourts.gov.in/notice-category/recruitments/",
+          "method": "GET",
+          "parser": "s3waas",
+          "maxPages": 2
+        }
+      ],
+      "categoryFilter": {
+        "scope": "recruitment_page"
+      }
+    },
+    {
+      "id": "IN-BIHAR-DCOURT-NALANDA",
+      "name": "Civil Court Nalanda",
+      "authority": "District & Sessions Court, Nalanda",
+      "category": "district_court",
+      "tier": 3,
+      "active": true,
+      "status": "verified",
+      "pollMinutes": 360,
+      "adapter": "generic",
+      "allowedHosts": [
+        "nalanda.dcourts.gov.in",
+        "cdnbbsr.s3waas.gov.in/s3ec0473640de25b7d656733ce2f808a33/"
+      ],
+      "listings": [
+        {
+          "id": "dcourt-nalanda-recruitments",
+          "url": "https://nalanda.dcourts.gov.in/notice-category/recruitments/",
+          "method": "GET",
+          "parser": "s3waas",
+          "maxPages": 2
+        }
+      ],
+      "categoryFilter": {
+        "scope": "recruitment_page"
+      }
+    },
+    {
+      "id": "IN-BIHAR-DCOURT-NAWADA",
+      "name": "Civil Court Nawada",
+      "authority": "District & Sessions Court, Nawada",
+      "category": "district_court",
+      "tier": 3,
+      "active": true,
+      "status": "verified",
+      "pollMinutes": 360,
+      "adapter": "generic",
+      "allowedHosts": [
+        "nawada.dcourts.gov.in",
+        "cdnbbsr.s3waas.gov.in/s3ec04643de7cf7ba769c7466ccbc4adfd/"
+      ],
+      "listings": [
+        {
+          "id": "dcourt-nawada-recruitments",
+          "url": "https://nawada.dcourts.gov.in/notice-category/recruitments/",
+          "method": "GET",
+          "parser": "s3waas",
+          "maxPages": 2
+        }
+      ],
+      "categoryFilter": {
+        "scope": "recruitment_page"
+      }
+    },
+    {
+      "id": "IN-BIHAR-DCOURT-PATNA",
+      "name": "Civil Court Patna",
+      "authority": "District & Sessions Court, Patna",
+      "category": "district_court",
+      "tier": 3,
+      "active": true,
+      "status": "verified",
+      "pollMinutes": 360,
+      "adapter": "generic",
+      "allowedHosts": [
+        "patna.dcourts.gov.in",
+        "cdnbbsr.s3waas.gov.in/s3ec05a18630ab1c3b9f14454cf70dc711/"
+      ],
+      "listings": [
+        {
+          "id": "dcourt-patna-recruitments",
+          "url": "https://patna.dcourts.gov.in/notice-category/recruitments/",
+          "method": "GET",
+          "parser": "s3waas",
+          "maxPages": 2
+        }
+      ],
+      "categoryFilter": {
+        "scope": "recruitment_page"
+      }
+    },
+    {
+      "id": "IN-BIHAR-DCOURT-PURNEA",
+      "name": "Civil Court Purnea",
+      "authority": "District & Sessions Court, Purnea",
+      "category": "district_court",
+      "tier": 3,
+      "active": true,
+      "status": "verified",
+      "pollMinutes": 360,
+      "adapter": "generic",
+      "allowedHosts": [
+        "purnea.dcourts.gov.in",
+        "cdnbbsr.s3waas.gov.in/s3ec01663fd3c5144fd10bd5ca6611a9a5/"
+      ],
+      "listings": [
+        {
+          "id": "dcourt-purnea-recruitments",
+          "url": "https://purnea.dcourts.gov.in/notice-category/recruitments/",
+          "method": "GET",
+          "parser": "s3waas",
+          "maxPages": 2
+        }
+      ],
+      "categoryFilter": {
+        "scope": "recruitment_page"
+      }
+    },
+    {
+      "id": "IN-BIHAR-DCOURT-ROHTAS",
+      "name": "Civil Court Rohtas",
+      "authority": "District & Sessions Court, Rohtas",
+      "category": "district_court",
+      "tier": 3,
+      "active": true,
+      "status": "verified",
+      "pollMinutes": 360,
+      "adapter": "generic",
+      "allowedHosts": [
+        "rohtas.dcourts.gov.in",
+        "cdnbbsr.s3waas.gov.in/s3ec0409ba3f0df1447f40e98674ba9d62/"
+      ],
+      "listings": [
+        {
+          "id": "dcourt-rohtas-recruitments",
+          "url": "https://rohtas.dcourts.gov.in/notice-category/recruitments/",
+          "method": "GET",
+          "parser": "s3waas",
+          "maxPages": 2
+        }
+      ],
+      "categoryFilter": {
+        "scope": "recruitment_page"
+      }
+    },
+    {
+      "id": "IN-BIHAR-DCOURT-SAHARSA",
+      "name": "Civil Court Saharsa",
+      "authority": "District & Sessions Court, Saharsa",
+      "category": "district_court",
+      "tier": 3,
+      "active": true,
+      "status": "verified",
+      "pollMinutes": 360,
+      "adapter": "generic",
+      "allowedHosts": [
+        "saharsa.dcourts.gov.in",
+        "cdnbbsr.s3waas.gov.in/s3ec04c2f32522a84d5e6357e6abac087f/"
+      ],
+      "listings": [
+        {
+          "id": "dcourt-saharsa-recruitments",
+          "url": "https://saharsa.dcourts.gov.in/notice-category/recruitments/",
+          "method": "GET",
+          "parser": "s3waas",
+          "maxPages": 2
+        }
+      ],
+      "categoryFilter": {
+        "scope": "recruitment_page"
+      }
+    },
+    {
+      "id": "IN-BIHAR-DCOURT-SAMASTIPUR",
+      "name": "Civil Court Samastipur",
+      "authority": "District & Sessions Court, Samastipur",
+      "category": "district_court",
+      "tier": 3,
+      "active": true,
+      "status": "verified",
+      "pollMinutes": 360,
+      "adapter": "generic",
+      "allowedHosts": [
+        "samastipur.dcourts.gov.in",
+        "cdnbbsr.s3waas.gov.in/s3ec01a9986cb066812f440bc2bb6e3c13/"
+      ],
+      "listings": [
+        {
+          "id": "dcourt-samastipur-recruitments",
+          "url": "https://samastipur.dcourts.gov.in/notice-category/recruitments/",
+          "method": "GET",
+          "parser": "s3waas",
+          "maxPages": 2
+        }
+      ],
+      "categoryFilter": {
+        "scope": "recruitment_page"
+      }
+    },
+    {
+      "id": "IN-BIHAR-DCOURT-SARAN",
+      "name": "Civil Court Saran (Chhapra)",
+      "authority": "District & Sessions Court, Saran (Chhapra)",
+      "category": "district_court",
+      "tier": 3,
+      "active": true,
+      "status": "verified",
+      "pollMinutes": 360,
+      "adapter": "generic",
+      "allowedHosts": [
+        "saran.dcourts.gov.in",
+        "cdnbbsr.s3waas.gov.in/s3ec05e1021d43911ca2c1845910d84f40/"
+      ],
+      "listings": [
+        {
+          "id": "dcourt-saran-recruitments",
+          "url": "https://saran.dcourts.gov.in/notice-category/recruitments/",
+          "method": "GET",
+          "parser": "s3waas",
+          "maxPages": 2
+        }
+      ],
+      "categoryFilter": {
+        "scope": "recruitment_page"
+      }
+    },
+    {
+      "id": "IN-BIHAR-DCOURT-SHEIKHPURA",
+      "name": "Civil Court Sheikhpura",
+      "authority": "District & Sessions Court, Sheikhpura",
+      "category": "district_court",
+      "tier": 3,
+      "active": true,
+      "status": "verified",
+      "pollMinutes": 360,
+      "adapter": "generic",
+      "allowedHosts": [
+        "sheikhpura.dcourts.gov.in",
+        "cdnbbsr.s3waas.gov.in/s3ec045421e013565f7f1afa0cfe8ad87a/"
+      ],
+      "listings": [
+        {
+          "id": "dcourt-sheikhpura-recruitments",
+          "url": "https://sheikhpura.dcourts.gov.in/notice-category/recruitments/",
+          "method": "GET",
+          "parser": "s3waas",
+          "maxPages": 2
+        }
+      ],
+      "categoryFilter": {
+        "scope": "recruitment_page"
+      }
+    },
+    {
+      "id": "IN-BIHAR-DCOURT-SHEOHAR",
+      "name": "Civil Court Sheohar",
+      "authority": "District & Sessions Court, Sheohar",
+      "category": "district_court",
+      "tier": 3,
+      "active": true,
+      "status": "verified",
+      "pollMinutes": 360,
+      "adapter": "generic",
+      "allowedHosts": [
+        "sheohar.dcourts.gov.in",
+        "cdnbbsr.s3waas.gov.in/s3ec0407211688a0869d995947a8fb11b2/"
+      ],
+      "listings": [
+        {
+          "id": "dcourt-sheohar-recruitments",
+          "url": "https://sheohar.dcourts.gov.in/notice-category/recruitments/",
+          "method": "GET",
+          "parser": "s3waas",
+          "maxPages": 2
+        }
+      ],
+      "categoryFilter": {
+        "scope": "recruitment_page"
+      }
+    },
+    {
+      "id": "IN-BIHAR-DCOURT-SITAMARHI",
+      "name": "Civil Court Sitamarhi",
+      "authority": "District & Sessions Court, Sitamarhi",
+      "category": "district_court",
+      "tier": 3,
+      "active": true,
+      "status": "verified",
+      "pollMinutes": 360,
+      "adapter": "generic",
+      "allowedHosts": [
+        "sitamarhi.dcourts.gov.in",
+        "cdnbbsr.s3waas.gov.in/s3ec04e846fb8a4f365ca8e84393d4f34e/"
+      ],
+      "listings": [
+        {
+          "id": "dcourt-sitamarhi-recruitments",
+          "url": "https://sitamarhi.dcourts.gov.in/notice-category/recruitments/",
+          "method": "GET",
+          "parser": "s3waas",
+          "maxPages": 2
+        }
+      ],
+      "categoryFilter": {
+        "scope": "recruitment_page"
+      }
+    },
+    {
+      "id": "IN-BIHAR-DCOURT-SIWAN",
+      "name": "Civil Court Siwan",
+      "authority": "District & Sessions Court, Siwan",
+      "category": "district_court",
+      "tier": 3,
+      "active": true,
+      "status": "verified",
+      "pollMinutes": 360,
+      "adapter": "generic",
+      "allowedHosts": [
+        "siwan.dcourts.gov.in",
+        "cdnbbsr.s3waas.gov.in/s3ec05ead81fe8cfe9fda9e4c2093e17e4/"
+      ],
+      "listings": [
+        {
+          "id": "dcourt-siwan-recruitments",
+          "url": "https://siwan.dcourts.gov.in/notice-category/recruitments/",
+          "method": "GET",
+          "parser": "s3waas",
+          "maxPages": 2
+        }
+      ],
+      "categoryFilter": {
+        "scope": "recruitment_page"
+      }
+    },
+    {
+      "id": "IN-BIHAR-DCOURT-SUPAUL",
+      "name": "Civil Court Supaul",
+      "authority": "District & Sessions Court, Supaul",
+      "category": "district_court",
+      "tier": 3,
+      "active": true,
+      "status": "verified",
+      "pollMinutes": 360,
+      "adapter": "generic",
+      "allowedHosts": [
+        "supaul.dcourts.gov.in",
+        "cdnbbsr.s3waas.gov.in/s3ec0551da85a3c3dfa1f360b48852b642/"
+      ],
+      "listings": [
+        {
+          "id": "dcourt-supaul-recruitments",
+          "url": "https://supaul.dcourts.gov.in/notice-category/recruitments/",
+          "method": "GET",
+          "parser": "s3waas",
+          "maxPages": 2
+        }
+      ],
+      "categoryFilter": {
+        "scope": "recruitment_page"
+      }
+    },
+    {
+      "id": "IN-BIHAR-DCOURT-VAISHALI",
+      "name": "Civil Court Vaishali",
+      "authority": "District & Sessions Court, Vaishali",
+      "category": "district_court",
+      "tier": 3,
+      "active": true,
+      "status": "verified",
+      "pollMinutes": 360,
+      "adapter": "generic",
+      "allowedHosts": [
+        "vaishali.dcourts.gov.in",
+        "cdnbbsr.s3waas.gov.in/s3ec0466121d1f782d29b62a2869091655/"
+      ],
+      "listings": [
+        {
+          "id": "dcourt-vaishali-recruitments",
+          "url": "https://vaishali.dcourts.gov.in/notice-category/recruitments/",
+          "method": "GET",
+          "parser": "s3waas",
+          "maxPages": 2
+        }
+      ],
+      "categoryFilter": {
+        "scope": "recruitment_page"
+      }
+    },
+    {
+      "id": "IN-BIHAR-DCOURT-WESTCHAMPARAN",
+      "name": "Civil Court West Champaran (Bettiah)",
+      "authority": "District & Sessions Court, West Champaran (Bettiah)",
+      "category": "district_court",
+      "tier": 3,
+      "active": true,
+      "status": "verified",
+      "pollMinutes": 360,
+      "adapter": "generic",
+      "allowedHosts": [
+        "bettiah.dcourts.gov.in",
+        "cdnbbsr.s3waas.gov.in/s3ec02b22b257ad0519d4500539da3c8bc/"
+      ],
+      "listings": [
+        {
+          "id": "dcourt-westchamparan-recruitments",
+          "url": "https://bettiah.dcourts.gov.in/notice-category/recruitments/",
+          "method": "GET",
+          "parser": "s3waas",
+          "maxPages": 2
+        }
+      ],
+      "categoryFilter": {
+        "scope": "recruitment_page"
+      }
+    }
+  ]
+}

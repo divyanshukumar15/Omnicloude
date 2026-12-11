@@ -73,7 +73,7 @@ describe('Production Hardening: Bootstrap (BUG 1), Durable Storage (BUG 3), Trut
   // =========================================================================
   // BUG 1 — Fresh DB Source Bootstrap
   // =========================================================================
-  it('[BUG 1] bootstraps all 7 official sources on fresh DB, is idempotent, preserves custom/disabled sources, and feeds SourceDiscoverySeeder', async () => {
+  it('[BUG 1] bootstraps all official sources on fresh DB, is idempotent, preserves custom/disabled sources, and feeds SourceDiscoverySeeder', async () => {
     initDatabase({ path: ':memory:', forceNew: true });
     const repos = getRepositories();
     const db = getDatabase();
@@ -82,8 +82,10 @@ describe('Production Hardening: Bootstrap (BUG 1), Durable Storage (BUG 3), Trut
 
     const first = bootstrapOfficialSources();
     assert.equal(first.insertedCount, OFFICIAL_BOOTSTRAP_SOURCES.length);
-    assert.equal(first.totalSourceCount, 7);
-    assert.equal(first.activeSourceCount, 7);
+    const definedActive = OFFICIAL_BOOTSTRAP_SOURCES.filter((s) => s.isActive === 1).length;
+    assert.ok(OFFICIAL_BOOTSTRAP_SOURCES.length >= 7, 'legacy 7 + Bihar registry sources');
+    assert.equal(first.totalSourceCount, OFFICIAL_BOOTSTRAP_SOURCES.length);
+    assert.equal(first.activeSourceCount, definedActive);
 
     // Customize one source interval and disable another source
     db.prepare('UPDATE sources SET check_interval_minutes = ?, name = ? WHERE id = ?').run(
@@ -96,8 +98,8 @@ describe('Production Hardening: Bootstrap (BUG 1), Durable Storage (BUG 3), Trut
     // Re-running bootstrap must be strictly idempotent and NEVER overwrite custom config or re-enable disabled sources
     const second = bootstrapOfficialSources();
     assert.equal(second.insertedCount, 0);
-    assert.equal(second.preservedCount, 7);
-    assert.equal(second.activeSourceCount, 6);
+    assert.equal(second.preservedCount, OFFICIAL_BOOTSTRAP_SOURCES.length);
+    assert.equal(second.activeSourceCount, definedActive - 1);
 
     const ssc = repos.sources.findById('IN-CENTRAL-SSC');
     assert.equal(ssc?.check_interval_minutes, 15);
@@ -107,12 +109,19 @@ describe('Production Hardening: Bootstrap (BUG 1), Durable Storage (BUG 3), Trut
     assert.equal(upsssc?.is_active, 0, 'Disabled source must stay disabled across bootstrap runs');
 
     // Verify SourceDiscoverySeeder immediately schedules active sources on fresh bootstrapped DB
+    // (cap disabled here: this asserts every active source is seedable; the cap has its own test)
     const seeder = new SourceDiscoverySeeder({
-      config: { enabled: true, seedIntervalMs: 60_000, maxAttempts: 3, actor: 'TEST_SEEDER' },
+      config: {
+        enabled: true,
+        seedIntervalMs: 60_000,
+        maxAttempts: 3,
+        actor: 'TEST_SEEDER',
+        maxActiveDiscoveryJobs: 0,
+      },
     });
     const seedResult = await seeder.seedDueSources();
-    assert.equal(seedResult.evaluatedSources, 6);
-    assert.equal(seedResult.queuedCount, 6);
+    assert.equal(seedResult.evaluatedSources, definedActive - 1);
+    assert.equal(seedResult.queuedCount, definedActive - 1);
     assert.ok(
       !seedResult.decisions.some((d) => d.sourceId === 'IN-UP-UPSSSC'),
       'Inactive source must not be seeded'

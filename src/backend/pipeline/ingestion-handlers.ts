@@ -44,7 +44,8 @@ import { OcrChecksumCache } from '../ingestion/ocr/ocr-cache.ts';
 import type { OCRProvider } from '../ingestion/ocr/types.ts';
 import { ProvenanceService } from '../ingestion/provenance/provenance-service.ts';
 import { getDocumentStorageService, DocumentStorageError } from '../storage/index.ts';
-import { getRepositories, type RepositoryContainer } from '../database/index.ts';
+import { getRepositories, getDatabase, type RepositoryContainer } from '../database/index.ts';
+import { recordSourceHealth } from '../sources/source-health.ts';
 import {
   buildDocumentDedupeKey,
   buildNoticeDedupeKey,
@@ -352,6 +353,22 @@ export class SourceDiscoveryStageHandler
         });
       } catch {
         // Non-fatal history persistence guard
+      }
+      try {
+        // Persisted source health (replaces the old hardcoded VERIFIED-at-boot label).
+        const adapterState = adapter as unknown as { lastStructureHash?: string | null; lastStructureIntact?: boolean | null } | undefined;
+        const fetched = params.adapterStatus !== 'SOURCE_UNAVAILABLE';
+        recordSourceHealth(getDatabase(), {
+          sourceId,
+          ok: fetched,
+          itemCount: params.recordsFound,
+          structureIntact: fetched ? adapterState?.lastStructureIntact ?? true : undefined,
+          structureHash: fetched ? adapterState?.lastStructureHash ?? null : null,
+          httpStatus: params.httpStatus,
+          error: params.errorMessage ?? params.errorCode ?? null,
+        });
+      } catch {
+        // Health bookkeeping must never fail the discovery stage
       }
     };
 

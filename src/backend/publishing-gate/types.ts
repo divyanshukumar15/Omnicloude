@@ -36,7 +36,9 @@ export type CriticalFailureCode =
   | 'DUPLICATE_UNRESOLVED'
   | 'CORRIGENDUM_CONFLICT_UNRESOLVED'
   | 'HALLUCINATED_FIELD_DETECTED'
-  | 'NOT_APPLICABLE_WITHOUT_REASON';
+  | 'NOT_APPLICABLE_WITHOUT_REASON'
+  | 'DOCUMENT_HOST_NOT_ALLOWED'
+  | 'LISTING_PDF_MISMATCH';
 
 export type UrlProvenanceTier = 'PDF_GROUNDED' | 'TRUSTED_METADATA' | 'UNVERIFIED';
 
@@ -85,6 +87,19 @@ export interface PublishingGateResult {
   evaluated_at: string;
 }
 
+/**
+ * What the official LISTING said about this item (row text on the portal), used to cross-check the
+ * values extracted from the PDF. closingDateKind distinguishes an explicit application last date
+ * from a board "display end" date, which must never be compared with the application last date.
+ */
+export interface ListingEvidence {
+  advertisementNumber?: string | null;
+  closingDate?: string | null;
+  closingDateKind?: string | null;
+  category?: string | null;
+  listingUrl?: string | null;
+}
+
 export interface PublishingEvaluationTarget {
   recruitmentId: string;
   sourceId?: string;
@@ -103,4 +118,6 @@ export interface PublishingEvaluationTarget {
   structuredRecord?: StructuredRecruitmentRecord;
   document?: NormalizedDocument | null;
   pages?: Array<{ pageNumber: number; extractedText: string }>;
+  /** Listing-row evidence for the LISTING_PDF_MISMATCH cross-check. */
+  listing?: ListingEvidence | null;
 }

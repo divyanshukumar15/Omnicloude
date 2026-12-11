@@ -6,6 +6,37 @@
 import crypto from 'node:crypto';
 import { URL } from 'node:url';
 import { validateTargetUrl, SecurityViolationError } from '../../security/url-security.ts';
+import { dispatcherForUrl } from '../../sources/tls-trust.ts';
+import { OFFICIAL_SOURCE_DOMAINS, isHostAllowedForSource } from '../discovery/official-domains.ts';
+
+/**
+ * Returns a violation message when `url` is outside the download host policy, else null.
+ * - Registered source: the source's exact allowlist (hosts + path prefixes) is authoritative.
+ * - Otherwise an explicit allowedOfficialDomains list (exact host or subdomain) applies.
+ * - With neither, only the SSRF/HTTPS checks apply (legacy callers without source context);
+ *   the publishing gate still blocks any document whose host is not on its source's allowlist.
+ */
+export function checkDocumentHostPolicy(
+  url: string,
+  policy: { sourceId?: string; allowedOfficialDomains?: string[] }
+): string | null {
+  let host = '';
+  try {
+    host = new URL(url).hostname.toLowerCase();
+  } catch {
+    return `invalid URL ${url}`;
+  }
+  if (policy.sourceId && OFFICIAL_SOURCE_DOMAINS[policy.sourceId]) {
+    return isHostAllowedForSource(url, policy.sourceId)
+      ? null
+      : `${host} is not on the allowlist of ${policy.sourceId}`;
+  }
+  const allowed = (policy.allowedOfficialDomains ?? []).map((d) => d.toLowerCase());
+  if (allowed.length > 0 && !allowed.some((d) => host === d || host.endsWith(`.${d}`))) {
+    return `${host} is not in allowedOfficialDomains`;
+  }
+  return null;
+}
 import { IngestionError } from '../types.ts';
 import { logger } from '../../config/logger.ts';
 import {
@@ -507,7 +538,8 @@ export class DocumentDownloader {
           rawUrl,
           attempt,
           effectiveTimeoutMs,
-          effectiveConnectionTimeoutMs
+          effectiveConnectionTimeoutMs,
+          { sourceId: resolvedSourceId || undefined, allowedOfficialDomains: overrideConfig.allowedOfficialDomains }
         );
         const computedLocalSha = crypto.createHash('sha256').update(payload.buffer).digest('hex');
         return {
@@ -757,7 +789,8 @@ export class DocumentDownloader {
     targetUrl: string,
     attempt: number,
     timeoutMs: number = this.timeoutMs,
-    connectionTimeoutMs?: number
+    connectionTimeoutMs?: number,
+    hostPolicy: { sourceId?: string; allowedOfficialDomains?: string[] } = {}
   ): Promise<Omit<DownloadedDocumentPayload, 'retriesUsed' | 'retryReasons' | 'retryDiagnostics'>> {
     let currentUrl = targetUrl;
     let hops = 0;
@@ -789,6 +822,17 @@ export class DocumentDownloader {
         throw secErr;
       }
 
+      // 1b. Strict per-source document host allowlist, enforced on the first request AND every redirect hop.
+      const hostViolation = checkDocumentHostPolicy(currentUrl, hostPolicy);
+      if (hostViolation) {
+        throw new IngestionError(
+          `Document host not allowed: ${hostViolation}`,
+          'SSRF_BLOCKED',
+          { url: currentUrl, errorCode: 'DOCUMENT_HOST_NOT_ALLOWED', hop: hops },
+          false
+        );
+      }
+
       const controller = new AbortController();
       const timer = setTimeout(() => {
         controller.abort(
@@ -811,7 +855,13 @@ export class DocumentDownloader {
           method: 'GET',
           redirect: 'manual', // Manual redirect inspection for SSRF
           signal: controller.signal,
-          ...(dispatcher ? { dispatcher } : {}),
+          ...((() => {
+            const hopDispatcher = dispatcherForUrl(currentUrl, dispatcher, {
+              requestTimeoutMs: timeoutMs,
+              connectionTimeoutMs: effectiveConnectionTimeoutMs,
+            });
+            return hopDispatcher ? { dispatcher: hopDispatcher } : {};
+          })()),
           headers: {
             'User-Agent':
               'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36 OmniHub-GovJobs/1.1',

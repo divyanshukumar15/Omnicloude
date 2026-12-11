@@ -9,6 +9,26 @@ import { getJobService } from '../../jobs/index.ts';
 import { evaluateSystemReadiness } from '../../runtime/readiness-service.ts';
 import { getAppVersion } from '../../runtime/app-version.ts';
 import { prepareOpsBody } from '../redact-public.ts';
+import { getDatabase } from '../../database/index.ts';
+import { summarizeSourceHealth } from '../../sources/source-health.ts';
+import { getBiharSources } from '../../sources/bihar-registry.ts';
+
+function buildSourceHealthSection(): Record<string, unknown> {
+  const registry = getBiharSources();
+  const registrySummary = {
+    total: registry.length,
+    active: registry.filter((s) => s.active).length,
+    inactive: registry.filter((s) => !s.active).length,
+    needs_browser: registry.filter((s) => s.status === 'needs_browser').map((s) => s.id),
+    unverified: registry.filter((s) => s.status === 'unverified').map((s) => s.id),
+    by_tier: [1, 2, 3].map((t) => ({ tier: t, count: registry.filter((s) => s.tier === t).length })),
+  };
+  try {
+    return { registry: registrySummary, health: summarizeSourceHealth(getDatabase()) };
+  } catch (err) {
+    return { registry: registrySummary, health: null, error: (err as Error).message };
+  }
+}
 
 export const statusRouter = Router();
 
@@ -57,6 +77,7 @@ statusRouter.get('/status', async (req, res) => {
     blockers: evalReport.blockers,
     timestamp: evalReport.timestamp,
     jobs_summary: jobCounts,
+    source_health: buildSourceHealthSection(),
     scheduler: {
       status: schedulerHealth.status,
       readiness: schedulerHealth.readiness,

@@ -1,0 +1,2205 @@
+<!DOCTYPE html>
+<html lang="en">
+<head runat="server">
+
+	<meta charset="utf-8" />
+	<title>Advertisement | State Health Society, Bihar</title>
+
+	
+
+
+
+    <meta charset="utf-8" />
+    <!-- <title>Home | State Health Society, Bihar</title> -->
+    <meta http-equiv="X-UA-Compatible" content="IE=edge">
+    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+    <!-- <link rel="shortcut icon" type="image/ico" href="shs_assets/images/health-logo.png"> -->
+
+    <link rel="apple-touch-icon" sizes="180x180" href="shs_assets/images/loader/loader.gif">
+    <link rel="icon" type="image/gif" sizes="32x32" href="shs_assets/images/loader/loader.gif">
+    <link rel="icon" type="image/gif" sizes="16x16" href="shs_assets/images/loader/loader.gif">
+    <link rel="manifest" href="/site.webmanifest">
+
+    <!-- <link href="shs_assets/css/evidhan.min.css" rel="stylesheet" /> -->
+    <link href="shs_assets/css/bootstrap.min.css" rel="stylesheet" />
+    <!-- <link href="css/bootstrap.css" rel="stylesheet" /> -->
+
+    <link href="shs_assets/css/styles.css" rel="stylesheet" />
+    <link href="shs_assets/css/home-page.css" rel="stylesheet" />
+    <link href="shs_assets/css/newcss.css" rel="stylesheet" />
+    <script src="shs_assets/Scripts/bootbox.min.js"></script>
+    <script src="shs_assets/Scripts/jquery.min.js"></script>
+    <script src="shs_assets/Scripts/jquery-ui.min.js"></script>
+    <link rel="stylesheet" href="shs_assets/css/jquery-ui.css">
+    <link href="shs_assets/fonts/css/font-awesome.min.css" rel="stylesheet" />
+    <link rel="stylesheet" href="shs_assets/owlcarousel/assets/owl.carousel.min.css">
+    <link rel="stylesheet" href="shs_assets/owlcarousel/assets/owl.theme.default.min.css">
+    <link rel="stylesheet" href="shs_assets/css/animate.min.css" />
+
+    
+    <style>
+        .shadow-sm {
+            box-shadow: 0 1px 2px 0 rgba(0, 0, 0, 0.05);
+        }
+
+        .shadow-md {
+            box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1), 0 2px 4px -1.5px rgba(0, 0, 0, 0.1);
+        }
+
+        .shadow {
+            box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.1), 0 4px 6px -4px rgba(0, 0, 0, 0.1);
+        }
+
+        /* Standard border-radius (equivalent to modern 'rounded') */
+        .rounded {
+            border-radius: 4px !important;
+        }
+
+        /* Medium border-radius (equivalent to modern 'rounded-3') */
+        .rounded-3 {
+            border-radius: 8px !important;
+        }
+
+        /* Large border-radius (equivalent to modern 'rounded-5') */
+        .rounded-5 {
+            border-radius: 32px !important;
+        }
+
+        .d-flex {
+            display: -webkit-box;
+            display: -ms-flexbox;
+            display: flex;
+        }
+
+        .justify-content-between {
+            -webkit-box-pack: justify;
+            -ms-flex-pack: justify;
+            justify-content: space-between;
+        }
+
+    </style>
+
+    
+
+    
+
+    <!-- <style type="text/css">
+        .hero-banner {
+            position: relative;
+            width: 100vw;
+            max-width: 100vw;
+            margin: 0 calc(50% - 50vw);   /* full-bleed breakout, kept as-is */
+            aspect-ratio: 2700 / 1050;    /* matches the actual banner image */
+            height: auto;
+            max-height: 460px;            /* optional cap on very large screens */
+            overflow: hidden;
+            background: #0b2a4a;
+            padding: 0;
+            border: 0;
+            display: block;
+        }
+
+        .hero-banner img {
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+            object-position: center;
+            display: block;
+        }
+    </style> -->
+
+    
+
+    <!-- 4K Screen Workaround -->
+    <style>
+    
+
+        /* =====================================================
+            2. Wider container for large screens
+            (Bootstrap 3 stops at 1170px)
+            ===================================================== */
+        @media (min-width: 1600px) {
+            .container { width: 1440px; }
+        }
+
+        @media (min-width: 1920px) {
+            .container { width: 1700px; }
+            .notice-item a { font-size: 16px; }
+        }
+
+        /* 4K at 125-150% Windows scaling (2560px viewport) */
+        @media (min-width: 2560px) {
+            .container { width: 2200px; }
+
+            body { font-size: 18px; }
+            .notice-list { height: 480px; max-height: 800px; }
+            .notice-item a { font-size: 20px; }
+            .notice-meta { font-size: 15px; }
+            .notice-tabs > li > a { font-size: 18px; }
+            .notice-more { font-size: 16px; }
+        }
+
+        /* 4K at 100% scaling (3200px+ viewport) */
+        @media (min-width: 3200px) {
+            .container { width: 2800px; }
+
+            body { font-size: 22px; }
+            .notice-list { height: 600px; max-height: 1000px; }
+            .notice-item a { font-size: 24px; }
+            .notice-meta { font-size: 18px; }
+            .notice-tabs > li > a { font-size: 22px; }
+            .notice-more { font-size: 20px; }
+        }
+
+        @media (min-width: 2560px) {
+            body { zoom: 1.6; }
+            #heroBanner, .loader { zoom: 0.625; }
+        }
+    </style>
+
+
+	<style type="text/css">
+		:root {
+			--shs-primary: #0b5c75;
+			--shs-primary-dark: #073f52;
+			--shs-secondary: #147d92;
+			--shs-accent: #e8a317;
+			--shs-danger: #c62828;
+			--shs-text: #1f2937;
+			--shs-muted: #64748b;
+			--shs-border: #e5e7eb;
+			--shs-soft: #f5f8fa;
+			--shs-white: #ffffff;
+			--shs-shadow: 0 10px 30px rgba(15, 23, 42, .08);
+			--shs-shadow-hover: 0 16px 40px rgba(15, 23, 42, .14);
+			--shs-radius: 16px;
+		}
+
+		body {
+			background: #f4f7f9;
+			color: var(--shs-text);
+		}
+
+		/* ---------- Breadcrumb ---------- */
+		.adv-breadcrumb {
+			max-width: 1480px;
+			margin: 0 auto;
+			padding: 16px 18px 0;
+			font-size: 13px;
+			color: var(--shs-muted);
+		}
+
+		.adv-breadcrumb ol {
+			display: flex;
+			flex-wrap: wrap;
+			align-items: center;
+			gap: 8px;
+			margin: 0;
+			padding: 0;
+			list-style: none;
+		}
+
+		.adv-breadcrumb li + li::before {
+			content: "»";
+			margin-right: 8px;
+			color: #a3b1b8;
+		}
+
+		.adv-breadcrumb a {
+			color: var(--shs-primary);
+			font-weight: 600;
+			text-decoration: none;
+		}
+
+		.adv-breadcrumb a:hover {
+			color: var(--shs-primary-dark);
+			text-decoration: underline;
+		}
+
+		.adv-breadcrumb [aria-current="page"] {
+			color: #263f4b;
+			font-weight: 700;
+		}
+
+		/* ---------- Page shell ---------- */
+		.adv-page {
+			width: 100%;
+			max-width: 1480px;
+			margin: 0 auto;
+			padding: 14px 18px 40px;
+		}
+
+		.adv-heading-wrap {
+			display: flex;
+			align-items: flex-end;
+			justify-content: space-between;
+			flex-wrap: wrap;
+			gap: 15px;
+			margin-bottom: 18px;
+		}
+
+		.adv-heading {
+			margin: 0;
+			font-size: 26px;
+			line-height: 1.2;
+			font-weight: 800;
+			color: #173b4a;
+			letter-spacing: -.25px;
+		}
+
+		.adv-heading-line {
+			width: 54px;
+			height: 4px;
+			margin-top: 10px;
+			border-radius: 20px;
+			background: linear-gradient(90deg, var(--shs-primary), var(--shs-accent));
+		}
+
+		.adv-subtitle {
+			max-width: 70ch;
+			margin: 10px 0 0;
+			color: var(--shs-muted);
+			font-size: 14px;
+			line-height: 1.65;
+		}
+
+		.adv-archive {
+			display: inline-flex;
+			align-items: center;
+			gap: 7px;
+			padding: 9px 15px;
+			color: var(--shs-primary);
+			border: 1px solid #cde1e8;
+			border-radius: 8px;
+			background: #f3fafc;
+			font-size: 13px;
+			font-weight: 700;
+			text-decoration: none !important;
+			white-space: nowrap;
+			transition: all .2s ease;
+		}
+
+		.adv-archive:hover,
+		.adv-archive:focus-visible {
+			color: #fff;
+			background: var(--shs-primary);
+			border-color: var(--shs-primary);
+		}
+
+		.adv-card {
+			padding: 20px;
+			background: var(--shs-white);
+			border: 1px solid rgba(15, 23, 42, .07);
+			border-radius: var(--shs-radius);
+			box-shadow: var(--shs-shadow);
+		}
+
+		/* ---------- Table ---------- */
+		.adv-page table.adv-table {
+			width: 100% !important;
+			margin: 0 !important;
+			border-collapse: separate !important;
+			border-spacing: 0;
+			border: 0 !important;
+		}
+
+		.adv-page table.adv-table thead th {
+			padding: 12px 14px !important;
+			color: #fff;
+			background: var(--shs-primary-dark);
+			border: 0 !important;
+			font-size: 13px;
+			font-weight: 800;
+			text-align: left;
+			white-space: nowrap;
+		}
+
+		.adv-page table.adv-table thead th:first-child {
+			width: 80px;
+			border-radius: 10px 0 0 0;
+		}
+
+		.adv-page table.adv-table thead th:last-child {
+			border-radius: 0 10px 0 0;
+		}
+
+		/* DataTables sort icons sit on the right; keep them visible on dark header */
+		.adv-page table.adv-table thead .sorting,
+		.adv-page table.adv-table thead .sorting_asc,
+		.adv-page table.adv-table thead .sorting_desc {
+			padding-right: 28px !important;
+		}
+
+		.adv-page table.adv-table tbody td {
+			padding: 14px !important;
+			vertical-align: top;
+			background: #fff !important;
+			border: 0 !important;
+			border-bottom: 1px solid #edf1f3 !important;
+		}
+
+		.adv-page table.adv-table tbody tr:hover td {
+			background: #f8fbfc !important;
+		}
+
+		.adv-page table.adv-table tbody td:first-child {
+			color: #7a8a91;
+			font-size: 13px;
+			font-weight: 800;
+		}
+
+		/* ---------- Advertisement entry ---------- */
+		.adv-list {
+			margin: 0;
+			padding: 0;
+			list-style: none;
+		}
+
+		.adv-list .list-group-item {
+			position: relative;
+			display: block;
+			margin: 0;
+			padding: 0;
+			background: transparent;
+			border: 0;
+			border-radius: 0;
+			color: #475569;
+			font-size: 13px;
+			line-height: 1.7;
+		}
+
+		.adv-list .list-group-item + .list-group-item {
+			margin-top: 6px;
+		}
+
+		.adv-list .newslinkhead {
+			font-weight: 700;
+		}
+
+		.adv-list a {
+			color: #244f62;
+			text-decoration: none;
+		}
+
+		.adv-list a[target="_blank"]:hover,
+		.adv-list a[target="_blank"]:focus-visible {
+			color: var(--shs-primary);
+			text-decoration: underline;
+		}
+
+		.adv-list a[href^="javascript"] {
+			cursor: default;
+		}
+
+		/* Main advertisement title */
+		.adv-list .adv-main {
+			font-size: 14px;
+		}
+
+		.adv-list .adv-main .newslinkhead {
+			font-size: 14px;
+			font-weight: 800;
+			color: #173b4a;
+		}
+
+		.adv-list .adv-main a[target="_blank"] .newslinkhead {
+			color: var(--shs-primary);
+		}
+
+		/* Follow-up items: corrigenda, results, notices */
+		.adv-list .adv-detail {
+			margin-top: 8px;
+			padding: 9px 12px 9px 14px;
+			background: #f8fafb;
+			border: 1px solid #edf1f3;
+			border-left: 3px solid var(--shs-accent);
+			border-radius: 0 9px 9px 0;
+		}
+
+		.adv-list .adv-detail + .adv-detail {
+			margin-top: 6px;
+		}
+
+		.adv-list .adv-desc {
+			color: var(--shs-muted);
+		}
+
+		.adv-list .adv-detail.adv-desc {
+			border-left-color: #cbd8dd;
+		}
+
+		.adv-list img.new-badge {
+			height: 16px;
+			margin-left: 5px;
+			vertical-align: middle;
+		}
+
+		/* Title row with the Apply button pinned to the right */
+		.adv-list .adv-has-apply {
+			display: flex;
+			align-items: center;
+			justify-content: space-between;
+			flex-wrap: wrap;
+			gap: 4px 12px;
+		}
+
+		.adv-list .adv-has-apply .adv-title {
+			flex: 1 1 0;
+			min-width: 0;
+		}
+
+		.adv-list .adv-has-apply .adv-actions {
+			flex: 0 0 auto;
+			margin-left: auto;
+		}
+
+		/* "Apply" call-to-action (rewritten from description links) */
+		.adv-list a.adv-apply-btn {
+			display: inline-flex;
+			align-items: center;
+			gap: 5px;
+			padding: 2px 11px;
+			color: #fff;
+			background: var(--shs-primary);
+			border: 1px solid var(--shs-primary);
+			border-radius: 6px;
+			font-size: 12px;
+			font-weight: 700;
+			line-height: 1.5;
+			text-decoration: none;
+			white-space: nowrap;
+			transition: background .2s ease, border-color .2s ease;
+		}
+
+		.adv-list a.adv-apply-btn .fa {
+			font-size: 11px;
+		}
+
+		.adv-list a.adv-apply-btn:hover,
+		.adv-list a.adv-apply-btn:focus-visible {
+			color: #fff;
+			background: var(--shs-primary-dark);
+			border-color: var(--shs-primary-dark);
+			text-decoration: none;
+		}
+
+		.adv-list a.adv-apply-btn:focus-visible {
+			outline: 3px solid var(--shs-accent);
+			outline-offset: 2px;
+		}
+
+		/* ---------- DataTables controls ---------- */
+		.adv-page .dataTables_wrapper {
+			color: var(--shs-text);
+			font-size: 13px;
+		}
+
+		.adv-page .dataTables_wrapper .dataTables_length,
+		.adv-page .dataTables_wrapper .dataTables_filter {
+			margin-bottom: 14px;
+			color: #49616b;
+			font-weight: 600;
+		}
+
+		.adv-page .dataTables_wrapper .dataTables_length select,
+		.adv-page .dataTables_wrapper .dataTables_filter input {
+			height: 36px;
+			padding: 6px 10px;
+			color: var(--shs-text);
+			background: #f7fafb;
+			border: 1px solid #dce8eb;
+			border-radius: 8px;
+			outline: none;
+			transition: border-color .2s ease, box-shadow .2s ease;
+		}
+
+		.adv-page .dataTables_wrapper .dataTables_filter input {
+			width: 240px;
+			margin-left: 8px;
+		}
+
+		.adv-page .dataTables_wrapper .dataTables_length select:focus,
+		.adv-page .dataTables_wrapper .dataTables_filter input:focus {
+			background: #fff;
+			border-color: var(--shs-secondary);
+			box-shadow: 0 0 0 3px rgba(20, 125, 146, .15);
+		}
+
+		.adv-page .dataTables_wrapper .dataTables_info {
+			padding-top: 16px;
+			color: #7a8a91;
+			font-size: 12px;
+			font-weight: 600;
+		}
+
+		.adv-page .dataTables_wrapper .dataTables_paginate {
+			padding-top: 12px;
+		}
+
+		.adv-page .dataTables_wrapper .dataTables_paginate .paginate_button {
+			min-width: 34px;
+			margin-left: 4px;
+			padding: 6px 11px !important;
+			color: #49616b !important;
+			background: #f7fafb !important;
+			border: 1px solid #e6eef1 !important;
+			border-radius: 8px;
+			font-size: 12px;
+			font-weight: 700;
+		}
+
+		.adv-page .dataTables_wrapper .dataTables_paginate .paginate_button:hover {
+			color: var(--shs-primary) !important;
+			background: #eef8fa !important;
+			border-color: #cfe5eb !important;
+		}
+
+		.adv-page .dataTables_wrapper .dataTables_paginate .paginate_button.current,
+		.adv-page .dataTables_wrapper .dataTables_paginate .paginate_button.current:hover {
+			color: #fff !important;
+			background: var(--shs-primary) !important;
+			border-color: var(--shs-primary) !important;
+		}
+
+		.adv-page .dataTables_wrapper .dataTables_paginate .paginate_button.disabled,
+		.adv-page .dataTables_wrapper .dataTables_paginate .paginate_button.disabled:hover {
+			color: #b4c0c5 !important;
+			background: #f7fafb !important;
+			border-color: #eef2f4 !important;
+			cursor: default;
+		}
+
+		.adv-page .dataTables_wrapper .dataTables_empty {
+			padding: 30px 14px !important;
+			color: var(--shs-muted);
+			text-align: center;
+		}
+
+		.adv-table-scroll {
+			overflow-x: auto;
+		}
+
+		/* ---------- Responsive ---------- */
+		@media (max-width: 991px) {
+			.adv-page,
+			.adv-breadcrumb {
+				padding-left: 12px;
+				padding-right: 12px;
+			}
+		}
+
+		@media (max-width: 767px) {
+			.adv-page,
+			.adv-breadcrumb {
+				padding-left: 10px;
+				padding-right: 10px;
+			}
+
+			.adv-heading {
+				font-size: 21px;
+			}
+
+			.adv-card {
+				padding: 14px;
+			}
+
+			.adv-page .dataTables_wrapper .dataTables_length,
+			.adv-page .dataTables_wrapper .dataTables_filter {
+				float: none;
+				text-align: left;
+			}
+
+			.adv-page .dataTables_wrapper .dataTables_filter input {
+				width: 100%;
+				margin: 6px 0 0;
+			}
+
+			.adv-page .dataTables_wrapper .dataTables_filter label {
+				display: block;
+			}
+
+			.adv-page table.adv-table thead th:first-child {
+				width: 50px;
+			}
+
+			.adv-page table.adv-table tbody td {
+				padding: 12px 10px !important;
+			}
+
+			.adv-page .dataTables_wrapper .dataTables_info,
+			.adv-page .dataTables_wrapper .dataTables_paginate {
+				float: none;
+				text-align: center;
+			}
+		}
+
+		@media (prefers-reduced-motion: reduce) {
+			.adv-archive,
+			.adv-list a.adv-apply-btn,
+			.adv-page .dataTables_wrapper .dataTables_filter input {
+				transition: none !important;
+			}
+		}
+	</style>
+
+</head>
+<body id="body">
+	<style>
+	/* ==========================================================================
+	   THEME TOKENS — same palette as the rest of the site
+	   ========================================================================== */
+	:root {
+		--shs-primary: #0b5c75;
+		--shs-primary-dark: #073f52;
+		--shs-secondary: #147d92;
+		--shs-accent: #e8a317;
+		--shs-text: #1f2937;
+		--shs-muted: #64748b;
+		--shs-border: #e5e7eb;
+		--shs-soft: #f5f8fa;
+		--shs-white: #ffffff;
+		--shs-shadow: 0 10px 30px rgba(15, 23, 42, .08);
+		--shs-shadow-hover: 0 16px 40px rgba(15, 23, 42, .14);
+		--shs-radius: 16px;
+	}
+
+	.sr-only {
+		position: absolute;
+		width: 1px;
+		height: 1px;
+		padding: 0;
+		margin: -1px;
+		overflow: hidden;
+		clip: rect(0, 0, 0, 0);
+		white-space: nowrap;
+		border: 0;
+	}
+
+	/* ==========================================================================
+	   TOPBAR
+	   ========================================================================== */
+	.topbar {
+		background: var(--shs-primary-dark);
+		color: rgba(255, 255, 255, .85);
+	}
+
+	.topbar__row {
+		max-width: 1480px;
+		margin: 0 auto;
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		justify-content: space-between;
+		gap: 6px 18px;
+		padding: 7px 18px;
+	}
+
+	.topbar__contacts,
+	.topbar__tools {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		list-style: none;
+		margin: 0;
+		padding: 0;
+		gap: 4px;
+	}
+
+	.topbar__contacts li + li {
+		margin-left: 14px;
+	}
+
+	.topbar__contacts a {
+		display: inline-flex;
+		align-items: center;
+		gap: 6px;
+		color: rgba(255, 255, 255, .85);
+		font-size: 11.5px;
+		text-decoration: none !important;
+	}
+
+	.topbar__contacts a:hover {
+		color: var(--shs-accent);
+	}
+
+	.topbar__tools > li {
+		display: flex;
+		align-items: center;
+	}
+
+	.topbar__tools > li + li {
+		margin-left: 14px;
+		padding-left: 14px;
+		border-left: 1px solid rgba(255, 255, 255, .2);
+	}
+
+	.topbar__skip {
+		color: rgba(255, 255, 255, .85);
+		font-size: 11.5px;
+		text-decoration: none !important;
+	}
+
+	.topbar__skip:focus,
+	.topbar__skip:hover {
+		color: var(--shs-accent);
+	}
+
+	.topbar__lang {
+		gap: 10px;
+	}
+
+	.topbar__lang a {
+		color: rgba(255, 255, 255, .85);
+		font-size: 11.5px;
+		font-weight: 700;
+		text-decoration: none !important;
+	}
+
+	.topbar__lang a:hover {
+		color: var(--shs-accent);
+	}
+
+	.topbar__access {
+		position: relative;
+	}
+
+	.topbar__access-btn,
+	.topbar__theme-btn {
+		color: rgba(255, 255, 255, .85);
+		background: transparent;
+		border: 0;
+		padding: 0;
+		font-size: 11.5px;
+		font-weight: 700;
+		cursor: pointer;
+	}
+
+	.topbar__access-btn:hover,
+	.topbar__theme-btn:hover {
+		color: var(--shs-accent);
+	}
+
+	.topbar__access-panel {
+		position: absolute;
+		top: calc(100% + 10px);
+		right: 0;
+		display: flex;
+		gap: 8px;
+		padding: 8px 10px;
+		background: var(--shs-white);
+		border-radius: 8px;
+		box-shadow: var(--shs-shadow-hover);
+		z-index: 60;
+	}
+
+	.topbar__access-panel a {
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		width: 26px;
+		height: 26px;
+		color: var(--shs-primary-dark) !important;
+		background: var(--shs-soft);
+		border-radius: 6px;
+		font-size: 12px;
+		font-weight: 800;
+		text-decoration: none !important;
+	}
+
+	.topbar__access-panel a:hover {
+		background: var(--shs-primary);
+		color: #fff !important;
+	}
+
+	.topbar__theme {
+		gap: 10px;
+	}
+
+	.topbar__theme-btn + .topbar__theme-btn {
+		margin-left: 10px;
+	}
+
+	.topbar__social {
+		gap: 10px;
+	}
+
+	.topbar__social a {
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		width: 22px;
+		height: 22px;
+		color: rgba(255, 255, 255, .85);
+		font-size: 12px;
+		text-decoration: none !important;
+	}
+
+	.topbar__social a:hover {
+		color: var(--shs-accent);
+	}
+
+	/* ==========================================================================
+	   MASTHEAD — centered logo
+	   ========================================================================== */
+	.masthead {
+		background: var(--shs-secondary);
+		border-bottom: 1px solid var(--shs-secondary);
+		/*background: linear-gradient(135deg, #073f52, #0b5c75);*/
+		/*border-bottom: 1px solid var(--shs-accent);*/
+	}
+
+	.masthead__row {
+		position: relative;
+		max-width: 1480px;
+		margin: 0 auto;
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		min-height: 96px;
+		padding: 14px 18px;
+	}
+
+	.masthead__logo {
+		display: inline-flex;
+		align-items: center;
+	}
+
+	.masthead__logo img {
+		/*max-width: 320px;*/
+		width: 100%;
+		height: auto;
+		display: block;
+	}
+
+	.masthead__actions {
+		position: absolute;
+		top: 50%;
+		right: 18px;
+		transform: translateY(-50%);
+	}
+
+	.masthead__old-site {
+		display: inline-flex;
+		align-items: center;
+		padding: 9px 16px;
+		color: #fff !important;
+		background: var(--shs-secondary);
+		border-radius: 8px;
+		font-size: 12.5px;
+		font-weight: 700;
+		text-decoration: none !important;
+		transition: background .2s ease;
+	}
+
+	.masthead__old-site:hover {
+		background: var(--shs-primary-dark);
+	}
+
+	/* ==========================================================================
+	   MAIN NAV — centered menu, click-toggle dropdowns, no Bootstrap dependency
+	   ========================================================================== */
+	.mainnav {
+		background: linear-gradient(135deg, var(--shs-primary-dark), var(--shs-primary));
+	}
+
+	.mainnav__row {
+		position: relative;
+		max-width: 1480px;
+		margin: 0 auto;
+		padding: 0 18px;
+	}
+
+	.mainnav__toggle {
+		display: none;
+		align-items: center;
+		justify-content: center;
+		flex-direction: column;
+		gap: 4px;
+		width: 40px;
+		height: 40px;
+		margin: 8px auto;
+		background: transparent;
+		border: 1px solid rgba(255, 255, 255, .35);
+		border-radius: 8px;
+		cursor: pointer;
+	}
+
+	.mainnav__toggle-bar {
+		width: 18px;
+		height: 2px;
+		background: #fff;
+		border-radius: 2px;
+	}
+
+	.mainnav__menu {
+		display: flex;
+		flex-wrap: wrap;
+		justify-content: center;
+		list-style: none;
+		margin: 0;
+		padding: 0;
+	}
+
+	.mainnav__item {
+		position: relative;
+	}
+
+	.mainnav__item > a {
+		display: flex;
+		align-items: center;
+		gap: 6px;
+		padding: 15px 14px;
+		color: #fff;
+		font-size: 13px;
+		font-weight: 700;
+		text-decoration: none !important;
+		white-space: nowrap;
+	}
+
+	.mainnav__item > a:hover,
+	.mainnav__item.is-open > a {
+		color: var(--shs-accent);
+		background: rgba(255, 255, 255, .08);
+	}
+
+	.mainnav__caret {
+		width: 6px;
+		height: 6px;
+		margin-top: -3px;
+		border-right: 2px solid currentColor;
+		border-bottom: 2px solid currentColor;
+		transform: rotate(45deg);
+		transition: transform .18s ease;
+	}
+
+	.mainnav__item.is-open .mainnav__caret {
+		transform: rotate(225deg);
+		margin-top: 3px;
+	}
+
+	.mainnav__item--flash > a {
+		animation: mainnav-pulse 2.6s ease-in-out infinite;
+	}
+
+	@keyframes mainnav-pulse {
+		0%, 100% { opacity: 1; }
+		50% { opacity: .55; }
+	}
+
+	/* ---------- Simple dropdown ---------- */
+	.mainnav__dropdown {
+		position: absolute;
+		top: 100%;
+		left: 0;
+		z-index: 50;
+		min-width: 240px;
+		margin: 0;
+		padding: 8px;
+		list-style: none;
+		background: var(--shs-white);
+		border-radius: 0 0 var(--shs-radius) var(--shs-radius);
+		box-shadow: var(--shs-shadow-hover);
+		opacity: 0;
+		visibility: hidden;
+		transform: translateY(6px);
+		transition: opacity .16s ease, transform .16s ease, visibility .16s ease;
+	}
+
+	.mainnav__item.is-open .mainnav__dropdown {
+		opacity: 1;
+		visibility: visible;
+		transform: translateY(0);
+	}
+
+	.mainnav__dropdown li + li {
+		margin-top: 2px;
+	}
+
+	.mainnav__dropdown a {
+		display: block;
+		padding: 9px 12px;
+		color: var(--shs-text);
+		border-radius: 8px;
+		font-size: 13px;
+		text-decoration: none !important;
+	}
+
+	.mainnav__dropdown a:hover {
+		background: var(--shs-soft);
+		color: var(--shs-primary);
+	}
+
+	/* ---------- Mega menu ---------- */
+	.mainnav__mega {
+		position: absolute;
+		top: 100%;
+		left: 50%;
+		transform: translateX(-50%) translateY(6px);
+		z-index: 50;
+		width: min(920px, 90vw);
+		padding: 18px;
+		background: var(--shs-white);
+		border-radius: 0 0 var(--shs-radius) var(--shs-radius);
+		box-shadow: var(--shs-shadow-hover);
+		opacity: 0;
+		visibility: hidden;
+		transition: opacity .16s ease, transform .16s ease, visibility .16s ease;
+	}
+
+	.mainnav__item.is-open .mainnav__mega {
+		opacity: 1;
+		visibility: visible;
+		/*transform: translateX(-50%) translateY(0);*/
+		transform: translateX(-8.5%) translateY(0);
+	}
+
+	.mainnav__mega-grid {
+		display: grid;
+		grid-template-columns: repeat(4, 1fr);
+		gap: 8px;
+	}
+
+	.mainnav__mega-link {
+		display: block;
+		padding: 10px 12px;
+		color: var(--shs-text);
+		background: var(--shs-soft);
+		border: 1px solid var(--shs-border);
+		border-radius: 10px;
+		font-size: 12.5px;
+		line-height: 1.4;
+		text-decoration: none !important;
+		transition: border-color .18s ease, color .18s ease;
+	}
+
+	.mainnav__mega-link:hover {
+		color: var(--shs-primary);
+		border-color: var(--shs-primary);
+		background: #fff;
+	}
+
+	/* ==========================================================================
+	   RESPONSIVE
+	   ========================================================================== */
+	@media (max-width: 1199px) {
+		.masthead__logo img {
+			max-width: 260px;
+		}
+
+		.mainnav__mega-grid {
+			grid-template-columns: repeat(3, 1fr);
+		}
+	}
+
+	@media (max-width: 991px) {
+		.masthead__row {
+			flex-direction: column;
+			min-height: 0;
+			gap: 10px;
+		}
+
+		.masthead__actions {
+			position: static;
+			transform: none;
+		}
+
+		.masthead__logo img {
+			max-width: 220px;
+		}
+
+		.mainnav__item > a {
+			padding: 12px 10px;
+		}
+
+		.mainnav__mega-grid {
+			grid-template-columns: repeat(2, 1fr);
+		}
+	}
+
+	@media (max-width: 767px) {
+		.topbar__row {
+			justify-content: center;
+			text-align: center;
+		}
+
+		.topbar__contacts {
+			justify-content: center;
+			width: 100%;
+		}
+
+		.masthead__logo img {
+			max-width: 180px;
+		}
+
+		.mainnav__toggle {
+			display: inline-flex;
+		}
+
+		.mainnav__menu {
+			display: none;
+			flex-direction: column;
+			width: 100%;
+			padding: 6px 0 14px;
+		}
+
+		.mainnav__menu.is-open {
+			display: flex;
+		}
+
+		.mainnav__item > a {
+			width: 100%;
+			justify-content: space-between;
+			padding: 13px 8px;
+			border-bottom: 1px solid rgba(255, 255, 255, .1);
+		}
+
+		.mainnav__dropdown,
+		.mainnav__mega {
+			position: static;
+			width: 100%;
+			transform: none;
+			box-shadow: none;
+			border-radius: 0;
+			opacity: 1;
+			visibility: visible;
+			display: none;
+			background: rgba(255, 255, 255, .06);
+		}
+
+		.mainnav__item.is-open .mainnav__dropdown,
+		.mainnav__item.is-open .mainnav__mega {
+			display: block;
+		}
+
+		.mainnav__dropdown a {
+			color: #fff;
+		}
+
+		.mainnav__dropdown a:hover {
+			background: rgba(255, 255, 255, .12);
+			color: var(--shs-accent);
+		}
+
+		.mainnav__mega-grid {
+			grid-template-columns: 1fr;
+		}
+
+		.mainnav__mega-link {
+			background: rgba(255, 255, 255, .06);
+			border-color: rgba(255, 255, 255, .15);
+			color: #fff;
+		}
+
+		.mainnav__mega-link:hover {
+			background: rgba(255, 255, 255, .14);
+			border-color: var(--shs-accent);
+			color: #fff;
+		}
+	}
+
+	@media (max-width: 480px) {
+		.topbar__tools > li + li {
+			margin-left: 10px;
+			padding-left: 10px;
+		}
+	}
+
+	@media (prefers-reduced-motion: reduce) {
+		.mainnav__dropdown,
+		.mainnav__mega,
+		.mainnav__caret,
+		.mainnav__item--flash > a {
+			transition: none !important;
+			animation: none !important;
+		}
+	}
+</style>
+
+<style>
+	.loader {
+       position: fixed;
+       top: 0;
+       left: 0;
+       width: 100vw;
+       height: 100vh;
+       background-color: #ffffff;
+       display: flex;
+       justify-content: center;
+       align-items: center;
+       z-index: 9999;
+   }
+	</style>
+
+<div class="loader">
+    <img src="shs_assets/images/loader/loader.gif" style="width:20%" alt="Loading">
+</div>
+<script src="shs_assets/Scripts/bootstrap.bundle.min.js" crossorigin="anonymous"></script>
+
+<div class="topbar">
+    <div class="topbar__row">
+        <ul class="topbar__contacts">
+            <li><a href="mailto:hmis@bihar.gov.in"><i class="fa fa-envelope-o" aria-hidden="true"></i><span>hmis@bihar.gov.in</span></a></li>
+            <li><a href="tel:06122290328"><i class="fa fa-phone" aria-hidden="true"></i><span>0612-2290328</span></a></li>
+            <li><a href="tel:104"><i class="fa fa-headphones" aria-hidden="true"></i><span>104 (Tollfree)</span></a></li>
+            <li><a href="tel:102"><i class="fa fa-ambulance" aria-hidden="true"></i><span>102 (Tollfree)</span></a></li>
+        </ul>
+
+        <ul class="topbar__tools">
+            <li><a class="topbar__skip" href="#main">Skip to main content</a></li>
+            <li class="topbar__lang">
+                <a name="en" class="hn-Lang" role="menuitem" href="#/">English</a>
+                <a name="hn" class="en-Lang" role="menuitem" href="#/">हिंदी</a>
+            </li>
+            <!-- <li class="topbar__access">
+                <button type="button" class="topbar__access-btn" id="accessibilityToggle" aria-expanded="false" aria-controls="accessibilityPanel">Accessibility</button>
+                <div id="accessibilityPanel" class="topbar__access-panel" hidden>
+                    <a class="decrease" href="javascript:void(0)" title="Decrease text size">A-</a>
+                    <a class="increase" href="javascript:void(0)" title="Increase text size">A+</a>
+                </div>
+            </li> -->
+            <li class="topbar__theme">
+                <button type="button" id="Light" class="topbar__theme-btn">Light</button>
+                <button type="button" id="Dark" class="topbar__theme-btn">Dark</button>
+            </li>
+            <li class="topbar__social">
+                <a href="https://www.facebook.com/shsbihar/" target="_blank" rel="noopener" title="SHS Facebook (opens in a new window)"><i class="fa fa-facebook" aria-hidden="true"></i><span class="sr-only">Facebook</span></a>
+                <a href="https://twitter.com/SHSBihar?s=09" target="_blank" rel="noopener" title="SHS Twitter (opens in a new window)"><i class="fa fa-twitter" aria-hidden="true"></i><span class="sr-only">Twitter</span></a>
+                <a href="https://www.youtube.com/channel/UCHg3s_SqvqYxteDudeVhNQA" target="_blank" rel="noopener" title="SHS YouTube (opens in a new window)"><i class="fa fa-youtube" aria-hidden="true"></i><span class="sr-only">YouTube</span></a>
+                <a href="https://twitter.com/SHSBihar?s=09" target="_blank" rel="noopener" title="SHS Instagram (opens in a new window)"><i class="fa fa-instagram" aria-hidden="true"></i><span class="sr-only">Instagram</span></a>
+            </li>
+        </ul>
+    </div>
+</div>
+
+<header class="masthead" id="top">
+    <div class="masthead__row">
+        <a class="masthead__logo" href="index.php">
+            <img class="en-Lang" src="shs_assets/images/logo/eng_logo.png" alt="State Health Society, Bihar">
+            <img class="hn-Lang" src="shs_assets/images/logo/hn_logo.png" alt="राज्य स्वास्थ्य समिति, बिहार">
+        </a>
+        <div class="masthead__actions">
+            <a class="masthead__old-site" href="http://statehealthsocietybihar.org/index-old.html">Go to Old Website</a>
+        </div>
+    </div>
+</header>
+
+<!-- id="main" -->
+<nav class="mainnav" aria-label="Primary" >
+    <div class="mainnav__row">
+        <button type="button" class="mainnav__toggle" id="mainnavToggle" aria-expanded="false" aria-controls="mainnavMenu">
+            <span class="sr-only">Toggle navigation</span>
+            <span class="mainnav__toggle-bar"></span>
+            <span class="mainnav__toggle-bar"></span>
+            <span class="mainnav__toggle-bar"></span>
+        </button>
+
+        <ul class="mainnav__menu" id="mainnavMenu">
+            <li class="mainnav__item"><a href="index.php"><span class="en-Lang">Home</span><span class="hn-Lang">होम</span></a></li>
+            <li class="mainnav__item"><a href="2026-2027.php" title="Project Implementation Plan"><span class="en-Lang">PIP</span><span class="hn-Lang">PIP</span></a></li>
+
+            <li class="mainnav__item mainnav__item--mega">
+                <a href="#" class="mainnav__link" aria-haspopup="true" aria-expanded="false"><span class="en-Lang">NHM Programmes</span><span class="hn-Lang">एनएचएम कार्यक्रम</span><i class="mainnav__caret" aria-hidden="true"></i></a>
+                <div class="mainnav__mega">
+                    <div class="mainnav__mega-grid">
+                                                <a class="mainnav__mega-link" href="nhm-programme-details.php?id=Mg==&page=maternal-health">
+                            <span class="en-Lang">Maternal Health</span>
+                            <span class="hn-Lang">Maternal Health</span>
+                        </a>
+                                                <a class="mainnav__mega-link" href="nhm-programme-details.php?id=NA==&page=family-planing">
+                            <span class="en-Lang">Family Planing</span>
+                            <span class="hn-Lang">Family Planing</span>
+                        </a>
+                                                <a class="mainnav__mega-link" href="nhm-programme-details.php?id=NQ==&page=routine-immunization">
+                            <span class="en-Lang">Immunization</span>
+                            <span class="hn-Lang">Immunization</span>
+                        </a>
+                                                <a class="mainnav__mega-link" href="nhm-programme-details.php?id=MQ==&page=asha">
+                            <span class="en-Lang">ASHA</span>
+                            <span class="hn-Lang">ASHA</span>
+                        </a>
+                                                <a class="mainnav__mega-link" href="nhm-programme-details.php?id=MjE=&page=tuberculosis">
+                            <span class="en-Lang">NTEP</span>
+                            <span class="hn-Lang">NTEP</span>
+                        </a>
+                                                <a class="mainnav__mega-link" href="nhm-programme-details.php?id=MjI=&page=pc-pndt">
+                            <span class="en-Lang">PC & PNDT</span>
+                            <span class="hn-Lang">PC & PNDT</span>
+                        </a>
+                                                <a class="mainnav__mega-link" href="nhm-programme-details.php?id=MjU=&page=health-wellness-center">
+                            <span class="en-Lang">Ayushman Bharat- Health and Wellness Centre</span>
+                            <span class="hn-Lang">Ayushman Bharat- Health and Wellness Centre</span>
+                        </a>
+                                                <a class="mainnav__mega-link" href="nhm-programme-details.php?id=MzA=&page=idsp">
+                            <span class="en-Lang">IDSP</span>
+                            <span class="hn-Lang">IDSP</span>
+                        </a>
+                                                <a class="mainnav__mega-link" href="nhm-programme-details.php?id=MzI=&page=national-programme-for-control-of-blindness-and-visual-impairment-npcb-vi-">
+                            <span class="en-Lang">NPCB & VI</span>
+                            <span class="hn-Lang">NPCB & VI</span>
+                        </a>
+                                                <a class="mainnav__mega-link" href="nhm-programme-details.php?id=MzM=&page=npcdcs">
+                            <span class="en-Lang">NPCDCS</span>
+                            <span class="hn-Lang">NPCDCS</span>
+                        </a>
+                                                <a class="mainnav__mega-link" href="nhm-programme-details.php?id=MzU=&page=nvhcp">
+                            <span class="en-Lang">NVHCP</span>
+                            <span class="hn-Lang">NVHCP</span>
+                        </a>
+                                                <a class="mainnav__mega-link" href="nhm-programme-details.php?id=MzY=&page=quality-assurance">
+                            <span class="en-Lang">Quality Assurance</span>
+                            <span class="hn-Lang">Quality Assurance</span>
+                        </a>
+                                                <a class="mainnav__mega-link" href="nhm-programme-details.php?id=Mzg=&page=strengthening-of-pre-service-nursing-education">
+                            <span class="en-Lang">Strengthening of Pre-service Nursing Education</span>
+                            <span class="hn-Lang">Strengthening of Pre-service Nursing Education</span>
+                        </a>
+                                                <a class="mainnav__mega-link" href="nhm-programme-details.php?id=NDE=&page=child-health">
+                            <span class="en-Lang">Child Health</span>
+                            <span class="hn-Lang">Child Health</span>
+                        </a>
+                                                <a class="mainnav__mega-link" href="nhm-programme-details.php?id=NDY=&page=rashtriya-kishor-swasthya-karyakram">
+                            <span class="en-Lang">Rashtriya Kishor Swasthya Karyakram</span>
+                            <span class="hn-Lang">राष्ट्रीय किशोर स्वास्थ्य कार्यक्रम</span>
+                        </a>
+                                                <a class="mainnav__mega-link" href="nhm-programme-details.php?id=NDg=&page=nuhm">
+                            <span class="en-Lang">National Urban Health Mission (NUHM)</span>
+                            <span class="hn-Lang">National Urban Health Mission (NUHM)</span>
+                        </a>
+                                                <a class="mainnav__mega-link" href="nhm-programme-details.php?id=NDk=&page=mainstreaming-of-ayush">
+                            <span class="en-Lang">Mainstreaming of Ayush</span>
+                            <span class="hn-Lang">Mainstreaming of Ayush</span>
+                        </a>
+                                                <a class="mainnav__mega-link" href="nhm-programme-details.php?id=NTE=&page=acute-encephalitis-syndrome-aes-">
+                            <span class="en-Lang">Acute Encephalitis Syndrome ( AES )</span>
+                            <span class="hn-Lang">एक्यूट इंसेफेलाइटिस सिंड्रोम (एईएस)</span>
+                        </a>
+                                                <a class="mainnav__mega-link" href="nhm-programme-details.php?id=NTM=&page=mch">
+                            <span class="en-Lang">IEC Material for Medicine Box</span>
+                            <span class="hn-Lang">मातृ एवं शिशु स्वास्थ्य से संबंधित प्रचार प्रसार सामग्री</span>
+                        </a>
+                                            </div>
+                </div>
+            </li>
+
+            <li class="mainnav__item mainnav__item--dropdown">
+                <a href="#" class="mainnav__link" aria-haspopup="true" aria-expanded="false"><span class="en-Lang">Human Resource</span><span class="hn-Lang">मानव संसाधन</span><i class="mainnav__caret" aria-hidden="true"></i></a>
+                <ul class="mainnav__dropdown">
+                    <li><a href="organogram.php"><span class="en-Lang">Organogram</span><span class="hn-Lang">ऑर्गनोग्राम</span></a></li>
+                    <li><a target="_blank" rel="noopener" href="shs/hr/HR POLICY.pdf"><span class="en-Lang">HR Policy</span><span class="hn-Lang">मानव संसाधन नीति</span></a></li>
+                    <li><a href="status-of-hr.php"><span class="en-Lang">Status Of HR</span><span class="hn-Lang">मानव संसाधन की स्थिति</span></a></li>
+                    <li><a href="Advertisement.php"><span class="en-Lang">Advertisement</span><span class="hn-Lang">विज्ञापन</span></a></li>
+                    <li><a href="result.php"><span class="en-Lang">Result</span><span class="hn-Lang">परिणाम</span></a></li>
+                    <li><a href="NoticeBoard.php"><span class="en-Lang">Notice Board</span><span class="hn-Lang">सूचना पट्ट</span></a></li>
+                </ul>
+            </li>
+
+            <li class="mainnav__item mainnav__item--dropdown">
+                <a href="#" class="mainnav__link" aria-haspopup="true" aria-expanded="false"><span class="en-Lang">Services</span><span class="hn-Lang">सेवाएँ</span><i class="mainnav__caret" aria-hidden="true"></i></a>
+                <ul class="mainnav__dropdown">
+                                        <li><a href="nhm-programme-details.php?id=Mzk=&page=diagnostic-services"><span class="en-Lang">Diagnostic Services</span><span class="hn-Lang">Diagnostic Services</span></a></li>
+                                        <li><a href="nhm-programme-details.php?id=OA==&page=referral-transport"><span class="en-Lang">Referral Transport</span><span class="hn-Lang">Referral Transport</span></a></li>
+                                        <li><a href="nhm-programme-details.php?id=NDA=&page=bio-medical-waste-management"><span class="en-Lang">Bio-Medical Waste Management</span><span class="hn-Lang">Bio-Medical Waste Management</span></a></li>
+                                        <li><a href="nhm-programme-details.php?id=NTA=&page=drug-equipment"><span class="en-Lang">Drug & Equipment</span><span class="hn-Lang">Drug & Equipment</span></a></li>
+                                    </ul>
+            </li>
+
+            <li class="mainnav__item"><a href="Tender.php"><span class="en-Lang">Tender</span><span class="hn-Lang">निविदा</span></a></li>
+            <li class="mainnav__item"><a href="training.php"><span class="en-Lang">Training</span><span class="hn-Lang">प्रशिक्षण</span></a></li>
+
+            <li class="mainnav__item mainnav__item--dropdown">
+                <a href="#" class="mainnav__link" aria-haspopup="true" aria-expanded="false"><span class="en-Lang">Gallery</span><span class="hn-Lang">गैलरी</span><i class="mainnav__caret" aria-hidden="true"></i></a>
+                <ul class="mainnav__dropdown">
+                    <li><a href="Gallery.php"><span class="en-Lang">Photo Gallery</span><span class="hn-Lang">फोटो गैलरी</span></a></li>
+                    <li><a href="Video_Gallery.php"><span class="en-Lang">Video Gallery</span><span class="hn-Lang">वीडियो गैलरी</span></a></li>
+                </ul>
+            </li>
+
+            <li class="mainnav__item mainnav__item--flash"><a href="http://statehealthsocietybihar.org/corona/index.htm" target="_blank" rel="noopener"><span class="en-Lang">Covid-19</span><span class="hn-Lang">कोविड -19</span></a></li>
+            <li class="mainnav__item"><a href="phone-directory.php"><span class="en-Lang">Directory</span><span class="hn-Lang">निर्देशिका</span></a></li>
+            <li class="mainnav__item"><a href="ContactUs.php"><span class="en-Lang">Contact Us</span><span class="hn-Lang">संपर्क करें</span></a></li>
+            <li class="mainnav__item"><a href="office_order.php"><span class="en-Lang">Office Order</span><span class="hn-Lang">कार्यालय आदेश</span></a></li>
+        </ul>
+    </div>
+</nav>
+
+<!-- <div id="top" class="main" style="padding-top:0;">
+<div class="main-center">
+<div class="content-row">
+<div class="container-fluid"> -->
+
+<script>
+	(function () {
+		// Mobile menu toggle
+		var navToggle = document.getElementById('mainnavToggle');
+		var navMenu = document.getElementById('mainnavMenu');
+		if (navToggle && navMenu) {
+			navToggle.addEventListener('click', function () {
+				var open = navMenu.classList.toggle('is-open');
+				navToggle.setAttribute('aria-expanded', open ? 'true' : 'false');
+			});
+		}
+
+		// Dropdown / mega menu — click/tap toggle, works the same on desktop and touch
+		var items = Array.prototype.slice.call(
+			document.querySelectorAll('.mainnav__item--dropdown, .mainnav__item--mega')
+		);
+
+		function closeAll() {
+			items.forEach(function (item) {
+				item.classList.remove('is-open');
+				var t = item.querySelector('.mainnav__link');
+				if (t) t.setAttribute('aria-expanded', 'false');
+			});
+		}
+
+		items.forEach(function (item) {
+			var trigger = item.querySelector('.mainnav__link');
+			if (!trigger) return;
+			trigger.addEventListener('click', function (e) {
+				e.preventDefault();
+				var willOpen = !item.classList.contains('is-open');
+				closeAll();
+				if (willOpen) {
+					item.classList.add('is-open');
+					trigger.setAttribute('aria-expanded', 'true');
+				}
+			});
+		});
+
+		document.addEventListener('click', function (e) {
+			var insideAnyItem = items.some(function (item) { return item.contains(e.target); });
+			if (!insideAnyItem) closeAll();
+		});
+
+		document.addEventListener('keydown', function (e) {
+			if (e.key === 'Escape') closeAll();
+		});
+
+		// Accessibility panel
+		var accessBtn = document.getElementById('accessibilityToggle');
+		var accessPanel = document.getElementById('accessibilityPanel');
+		if (accessBtn && accessPanel) {
+			accessBtn.addEventListener('click', function () {
+				var willShow = accessPanel.hasAttribute('hidden');
+				if (willShow) {
+					accessPanel.removeAttribute('hidden');
+				} else {
+					accessPanel.setAttribute('hidden', '');
+				}
+				accessBtn.setAttribute('aria-expanded', willShow ? 'true' : 'false');
+			});
+			document.addEventListener('click', function (e) {
+				if (!accessBtn.contains(e.target) && !accessPanel.contains(e.target)) {
+					accessPanel.setAttribute('hidden', '');
+					accessBtn.setAttribute('aria-expanded', 'false');
+				}
+			});
+		}
+	})();
+</script>
+
+
+
+	<nav class="adv-breadcrumb" aria-label="Breadcrumb">
+		<ol>
+			<li><a href="index.php">Home</a></li>
+			<li><span aria-current="page">Advertisement</span></li>
+		</ol>
+	</nav>
+
+	<main id="top" class="adv-page">
+
+		<div class="adv-heading-wrap">
+			<div>
+				<h1 class="adv-heading">Advertisement</h1>
+				<div class="adv-heading-line"></div>
+				<!-- <p class="adv-subtitle">
+					Recruitment advertisements published by the State Health Society, Bihar, newest first.
+					Related corrigenda and results are listed under each advertisement.
+				</p> -->
+			</div>
+			<a href="http://hrshs.bihar.gov.in/advertisement.aspx" target="_blank" rel="noopener" class="adv-archive">
+				<i class="fa fa-history" aria-hidden="true"></i> View old advertisements
+			</a>
+		</div>
+
+		<section class="adv-card">
+			<div class="adv-table-scroll">
+				<table class="adv-table" id="result">
+					<thead>
+						<tr>
+							<th>#</th>
+							<th>Advertisement</th>
+						</tr>
+					</thead>
+					<tbody>
+												<tr>
+							<td>1</td>
+							<td>
+								<ul class="adv-list">
+																<li class="list-group-item adv-main adv-has-apply">
+									<span class="adv-title">
+																		<a title="Open advertisement" href="shs/advertisement/1785486104.pdf" target="_blank">
+										<b class="newslinkhead">WALK-IN-RECRUITMENT ' FOR SPECIALIST DOCTORS AGAINST ADVT. NO. - 03/2026</b>
+									</a> 
+																		<img class="new-badge" src="shs_assets/images/icons/new.gif" alt="New">									</span>
+									<span class="adv-actions"><a class="adv-apply-btn" href="https://healthhrshs.bihar.gov.in/specialistdoctor0326/" target="_blank" rel="noopener"><i class="fa fa-pencil-square-o" aria-hidden="true"></i> Apply</a></span>								</li>
+																								<li class="list-group-item adv-detail">
+									<span class="adv-title">
+																		<a title="Open document" href="shs/advertisement/1789189177.pdf" target="_blank">
+										<b class="newslinkhead">Important Notice - Document Verification Extended Date (Advt -03/2026)</b>
+									</a>
+																											</span>
+																	</li>
+																<li class="list-group-item adv-detail">
+									<span class="adv-title">
+																		<a title="Open document" href="shs/advertisement/1786430148.pdf" target="_blank">
+										<b class="newslinkhead">Annexure-1</b>
+									</a>
+																											</span>
+																	</li>
+																<li class="list-group-item adv-detail">
+									<span class="adv-title">
+																		<a title="Open document" href="shs/advertisement/1785991666.pdf" target="_blank">
+										<b class="newslinkhead">Advt no. 03/2026 - English</b>
+									</a>
+																											</span>
+																	</li>
+																<li class="list-group-item adv-detail">
+									<span class="adv-title">
+																		<a title="Open document" href="shs/advertisement/1785991639.pdf" target="_blank">
+										<b class="newslinkhead">Advt no. 03/2026 - Hindi</b>
+									</a>
+																											</span>
+																	</li>
+																<li class="list-group-item adv-detail">
+									<span class="adv-title">
+																		<a title="Open document" href="shs/advertisement/1785991606.pdf" target="_blank">
+										<b class="newslinkhead">ToR of All Post</b>
+									</a>
+																											</span>
+																	</li>
+																<li class="list-group-item adv-detail">
+									<span class="adv-title">
+																		<a title="Open document" href="shs/advertisement/1785991535.pdf" target="_blank">
+										<b class="newslinkhead">Detailed Instructions</b>
+									</a>
+																											</span>
+																	</li>
+																</ul>
+							</td>
+						</tr>
+												<tr>
+							<td>2</td>
+							<td>
+								<ul class="adv-list">
+																<li class="list-group-item adv-main adv-has-apply">
+									<span class="adv-title">
+																		<a title="Open advertisement" href="shs/advertisement/1778145006.pdf" target="_blank">
+										<b class="newslinkhead">Walk-in Recruitment for Medical Officer - Dental Against Advertisement No. 02/2026</b>
+									</a> 
+																		<img class="new-badge" src="shs_assets/images/icons/new.gif" alt="New">									</span>
+									<span class="adv-actions"><a class="adv-apply-btn" href="https://healthhrshs.bihar.gov.in/modental/" target="_blank" rel="noopener"><i class="fa fa-pencil-square-o" aria-hidden="true"></i> Apply</a></span>								</li>
+																								<li class="list-group-item adv-detail">
+									<span class="adv-title">
+																		<a title="Open document" href="shs/advertisement/1780911667.pdf" target="_blank">
+										<b class="newslinkhead">Important Notice of Document Verification against Advt. No. 02/2026</b>
+									</a>
+																		<img class="new-badge" src="shs_assets/images/icons/new.gif" alt="New">									</span>
+																	</li>
+																<li class="list-group-item adv-detail">
+									<span class="adv-title">
+																		<a title="Open document" href="shs/advertisement/1780911650.pdf" target="_blank">
+										<b class="newslinkhead">Short Notice of Document Verification against Advt. No. 02/2026</b>
+									</a>
+																		<img class="new-badge" src="shs_assets/images/icons/new.gif" alt="New">									</span>
+																	</li>
+																<li class="list-group-item adv-detail">
+									<span class="adv-title">
+																		<a title="Open document" href="shs/advertisement/1780911630.pdf" target="_blank">
+										<b class="newslinkhead">List of Candidates Shortlisted for Document Verification  against Advt. No. 02/2026</b>
+									</a>
+																		<img class="new-badge" src="shs_assets/images/icons/new.gif" alt="New">									</span>
+																	</li>
+																<li class="list-group-item adv-detail">
+									<span class="adv-title">
+																		<a title="Open document" href="shs/advertisement/1778732328.pdf" target="_blank">
+										<b class="newslinkhead">ToR</b>
+									</a>
+																		<img class="new-badge" src="shs_assets/images/icons/new.gif" alt="New">									</span>
+																	</li>
+																<li class="list-group-item adv-detail">
+									<span class="adv-title">
+																		<a title="Open document" href="shs/advertisement/1778145112.pdf" target="_blank">
+										<b class="newslinkhead">Detailed Instruction</b>
+									</a>
+																		<img class="new-badge" src="shs_assets/images/icons/new.gif" alt="New">									</span>
+																	</li>
+																</ul>
+							</td>
+						</tr>
+												<tr>
+							<td>3</td>
+							<td>
+								<ul class="adv-list">
+																<li class="list-group-item adv-main adv-has-apply">
+									<span class="adv-title">
+																		<a title="Open advertisement" href="shs/advertisement/1768102583.pdf" target="_blank">
+										<b class="newslinkhead">WALK-IN-RECRUITMENT ' FOR SPECIALIST DOCTORS AGAINST ADVT. NO. - 01/2026</b>
+									</a> 
+																											</span>
+									<span class="adv-actions"><a class="adv-apply-btn" href="https://healthhrshs.bihar.gov.in/specialistdoctor/" target="_blank" rel="noopener"><i class="fa fa-pencil-square-o" aria-hidden="true"></i> Apply</a></span>								</li>
+																								<li class="list-group-item adv-detail">
+									<span class="adv-title">
+																		<a title="Open document" href="shs/advertisement/1768104573.pdf" target="_blank">
+										<b class="newslinkhead">Detailed Instructions</b>
+									</a>
+																											</span>
+																	</li>
+																<li class="list-group-item adv-detail">
+									<span class="adv-title">
+																		<a title="Open document" href="shs/advertisement/1768104342.pdf" target="_blank">
+										<b class="newslinkhead">TOR 5 Posts</b>
+									</a>
+																											</span>
+																	</li>
+																<li class="list-group-item adv-detail">
+									<span class="adv-title">
+																		<a title="Open document" href="shs/advertisement/1768102759.pdf" target="_blank">
+										<b class="newslinkhead">Advt no. 01/2026 - Hindi.</b>
+									</a>
+																											</span>
+																	</li>
+																<li class="list-group-item adv-detail">
+									<span class="adv-title">
+																		<a title="Open document" href="shs/advertisement/1768102704.pdf" target="_blank">
+										<b class="newslinkhead">Advt no. 01/2026 - English</b>
+									</a>
+																											</span>
+																	</li>
+																</ul>
+							</td>
+						</tr>
+												<tr>
+							<td>4</td>
+							<td>
+								<ul class="adv-list">
+																<li class="list-group-item adv-main">
+									<span class="adv-title">
+																		<a title="Open advertisement" href="shs/advertisement/1768102855.pdf" target="_blank">
+										<b class="newslinkhead">Walk in Interview for various post under Patna Nagar Nigam Against Adv. No. - 10/2025</b>
+									</a> 
+																											</span>
+																	</li>
+																								<li class="list-group-item adv-detail">
+									<span class="adv-title">
+																		<a title="Open document" href="shs/advertisement/1768102399.pdf" target="_blank">
+										<b class="newslinkhead">Short Advertisement</b>
+									</a>
+																											</span>
+																	</li>
+																<li class="list-group-item adv-detail">
+									<span class="adv-title">
+																		<a title="Open document" href="shs/advertisement/1768102369.pdf" target="_blank">
+										<b class="newslinkhead">Detailed Advertisement</b>
+									</a>
+																											</span>
+																	</li>
+																<li class="list-group-item adv-detail">
+									<span class="adv-title">
+																		<a title="Open document" href="shs/advertisement/1768102310.pdf" target="_blank">
+										<b class="newslinkhead">Detailed Instructions</b>
+									</a>
+																											</span>
+																	</li>
+																<li class="list-group-item adv-detail">
+									<span class="adv-title">
+																		<a title="Open document" href="shs/advertisement/1768102256.pdf" target="_blank">
+										<b class="newslinkhead">Annexure -1 (Application Form)</b>
+									</a>
+																											</span>
+																	</li>
+																<li class="list-group-item adv-detail">
+									<span class="adv-title">
+																		<a title="Open document" href="shs/advertisement/1768102213.pdf" target="_blank">
+										<b class="newslinkhead">TOR 5 Posts</b>
+									</a>
+																											</span>
+																	</li>
+																</ul>
+							</td>
+						</tr>
+												<tr>
+							<td>5</td>
+							<td>
+								<ul class="adv-list">
+																<li class="list-group-item adv-main">
+									<span class="adv-title">
+																		<a title="Open advertisement" href="shs/advertisement/1755866062.pdf" target="_blank">
+										<b class="newslinkhead">Online Applications are invited for the post of Senior Laboratory Technician and  Laboratory Technician Adv. No.- 09/2025</b>
+									</a> 
+																											</span>
+																	</li>
+																								<li class="list-group-item adv-detail">
+									<span class="adv-title">
+																		<a title="Open document" href="shs/advertisement/1792826681.pdf" target="_blank">
+										<b class="newslinkhead">Advertisement Cancellation Order against Advt No. 09/2025</b>
+									</a>
+																											</span>
+																	</li>
+																<li class="list-group-item adv-detail">
+									<span class="adv-title">
+																		<a title="Open document" href="shs/advertisement/1756797961.pdf" target="_blank">
+										<b class="newslinkhead">ToR - Senior Lab Technician Against Advt no. 09/2025</b>
+									</a>
+																		<img class="new-badge" src="shs_assets/images/icons/new.gif" alt="New">									</span>
+																	</li>
+																<li class="list-group-item adv-detail">
+									<span class="adv-title">
+																		<a title="Open document" href="shs/advertisement/1756797919.pdf" target="_blank">
+										<b class="newslinkhead">ToR - Lab Technician Against Advt no. 09/2025</b>
+									</a>
+																		<img class="new-badge" src="shs_assets/images/icons/new.gif" alt="New">									</span>
+																	</li>
+																<li class="list-group-item adv-detail">
+									<span class="adv-title">
+																		<a title="Open document" href="shs/advertisement/1756797817.pdf" target="_blank">
+										<b class="newslinkhead">Advt no. 09/2025 - Hindi.</b>
+									</a>
+																		<img class="new-badge" src="shs_assets/images/icons/new.gif" alt="New">									</span>
+																	</li>
+																<li class="list-group-item adv-detail">
+									<span class="adv-title">
+																		<a title="Open document" href="shs/advertisement/1756797789.pdf" target="_blank">
+										<b class="newslinkhead">Advt no. 09/2025 - English</b>
+									</a>
+																		<img class="new-badge" src="shs_assets/images/icons/new.gif" alt="New">									</span>
+																	</li>
+																</ul>
+							</td>
+						</tr>
+												<tr>
+							<td>6</td>
+							<td>
+								<ul class="adv-list">
+																<li class="list-group-item adv-main adv-has-apply">
+									<span class="adv-title">
+																		<a title="Open advertisement" href="shs/advertisement/1754913728.pdf" target="_blank">
+										<b class="newslinkhead">Online Applications are invited for the post of ANM Adv. No.- 08/2025</b>
+									</a> 
+																											</span>
+									<span class="adv-actions"><a class="adv-apply-btn" href="https://cdn3.digialm.com//EForms/configuredHtml/1631/94951//Index.html" target="_blank" rel="noopener"><i class="fa fa-pencil-square-o" aria-hidden="true"></i> Apply</a></span>								</li>
+																<li class="list-group-item adv-desc">
+									<p>ANM:&nbsp;</p><p><font style="background-color: rgb(255, 255, 255);" color="#000000"><a href="https://cdn3.digialm.com//EForms/configuredHtml/1631/94951//Index.html" target="_blank" style=""><font style="">A</font></a>dmit Card Link :&nbsp;&nbsp;</font><a href="https://cdn3.digialm.com//EForms/configuredHtml/1631/94951/login.html" target="_blank" style=""><b style="background-color: rgb(255, 255, 0);">https://cdn3.digialm.com//EForms/configuredHtml/1631/94951/login.html</b></a></p><p><font color="#000000" style="background-color: rgb(255, 255, 255);">Mock Test Link:&nbsp;</font><a href="https://g21.digialm.com:443//OnlineAssessment/index.html?1631@@M19" target="_blank" style=""><font color="#000000" style=""><b style="background-color: rgb(255, 255, 0);">https://g21.digialm.com:443//OnlineAssessment/index.html?1631@@M19</b></font></a></p><p><font color="#000000"><b>Online Objection Link :</b></font><a href="https://cdn3.digialm.com:443//EForms/configuredHtml/1631/94951/login.html" target="_blank"><font color="#000000" style="background-color: rgb(255, 255, 0);">https://cdn3.digialm.com:443//EForms/configuredHtml/1631/94951/login.html</font></a><a href="https://g21.digialm.com:443//OnlineAssessment/index.html?1631@@M19" target="_blank" style=""></a><a href="https://cdn3.digialm.com//EForms/configuredHtml/1631/94951//Index.html" target="_blank"></a><br></p>								</li>
+																								<li class="list-group-item adv-detail">
+									<span class="adv-title">
+																		<a title="Open document" href="shs/advertisement/1777359314.pdf" target="_blank">
+										<b class="newslinkhead">ANM Scorecard Link & Notice under Advertisement No. 08/2025</b>
+									</a>
+																											</span>
+																	</li>
+																<li class="list-group-item adv-detail adv-desc">
+									<p><font style="" color="#000000"><b style=""><span style="background-color: rgb(255, 255, 255);">Scorecard link:&nbsp;</span><span style="background-color: rgb(255, 255, 0);"><a href="https://cdn3.digialm.com/EForms/configuredHtml/1631/94951/login.html" rel="nofollow" target="_blank" data-saferedirecturl="https://www.google.com/url?q=https://cdn3.digialm.com/EForms/configuredHtml/1631/94951/login.html&amp;source=gmail&amp;ust=1777443480085000&amp;usg=AOvVaw0-SPrcoJpqo7d8ClNPcrT3" style="font-family: Aptos, -apple-system, Roboto, Arial, Helvetica, sans-serif;">https://cdn3.digialm.com/<wbr>EForms/configuredHtml/1631/<wbr>94951/login.html</a></span></b></font></p>								</li>
+																<li class="list-group-item adv-detail">
+									<span class="adv-title">
+																		<a title="Open document" href="shs/advertisement/1771002428.pdf" target="_blank">
+										<b class="newslinkhead">List of Candidates given/not given Covid-19 Experience - Advt No. 08/2025</b>
+									</a>
+																		<img class="new-badge" src="shs_assets/images/icons/new.gif" alt="New">									</span>
+																	</li>
+																<li class="list-group-item adv-detail">
+									<span class="adv-title">
+																		<a title="Open document" href="shs/advertisement/1771002403.pdf" target="_blank">
+										<b class="newslinkhead">List of Candidates not given reservation category benefit - Advt No. 08/2025</b>
+									</a>
+																		<img class="new-badge" src="shs_assets/images/icons/new.gif" alt="New">									</span>
+																	</li>
+																<li class="list-group-item adv-detail">
+									<span class="adv-title">
+																		<a title="Open document" href="shs/advertisement/1771002367.pdf" target="_blank">
+										<b class="newslinkhead">List of Candidates Disqualified - Advt No. 08/2025</b>
+									</a>
+																		<img class="new-badge" src="shs_assets/images/icons/new.gif" alt="New">									</span>
+																	</li>
+																<li class="list-group-item adv-detail">
+									<span class="adv-title">
+																		<a title="Open document" href="shs/advertisement/1771002329.pdf" target="_blank">
+										<b class="newslinkhead">Detailed Objection Invitation Notice with Objection Format and Guidelines - Advt No. 08/2025</b>
+									</a>
+																		<img class="new-badge" src="shs_assets/images/icons/new.gif" alt="New">									</span>
+																	</li>
+																<li class="list-group-item adv-detail">
+									<span class="adv-title">
+																		<a title="Open document" href="shs/advertisement/1771001707.pdf" target="_blank">
+										<b class="newslinkhead">Objection Invitation Notice -  Advt No. 08/2025</b>
+									</a>
+																		<img class="new-badge" src="shs_assets/images/icons/new.gif" alt="New">									</span>
+																	</li>
+																<li class="list-group-item adv-detail">
+									<span class="adv-title">
+																		<a title="Open document" href="shs/advertisement/1767680092.pdf" target="_blank">
+										<b class="newslinkhead">Detailed Instruction Against Adv. No. 08_2025</b>
+									</a>
+																											</span>
+																	</li>
+																<li class="list-group-item adv-detail">
+									<span class="adv-title">
+																		<a title="Open document" href="shs/advertisement/1765367240.pdf" target="_blank">
+										<b class="newslinkhead">Important Notice Against Advt. No. 08_2025</b>
+									</a>
+																											</span>
+																	</li>
+																<li class="list-group-item adv-detail">
+									<span class="adv-title">
+																		<a title="Open document" href="shs/advertisement/1764065629.pdf" target="_blank">
+										<b class="newslinkhead">Syllabus - ANM Against Advt. No 08/2025</b>
+									</a>
+																											</span>
+																	</li>
+																<li class="list-group-item adv-detail">
+									<span class="adv-title">
+																		<a title="Open document" href="shs/advertisement/1755000199.pdf" target="_blank">
+										<b class="newslinkhead">ToR ANM Advt No. 08_2025</b>
+									</a>
+																											</span>
+																	</li>
+																</ul>
+							</td>
+						</tr>
+												<tr>
+							<td>7</td>
+							<td>
+								<ul class="adv-list">
+																<li class="list-group-item adv-main adv-has-apply">
+									<span class="adv-title">
+																		<a title="Open advertisement" href="shs/advertisement/1753879423.pdf" target="_blank">
+										<b class="newslinkhead">Online Applications are invited for the post of Ophthalmic Assistant against Adv. No.- 07/2025</b>
+									</a> 
+																											</span>
+									<span class="adv-actions"><a class="adv-apply-btn" href="https://cdn3.digialm.com/EForms/configuredHtml/1631/95383/login.html" target="_blank" rel="noopener"><i class="fa fa-pencil-square-o" aria-hidden="true"></i> Apply</a></span>								</li>
+																<li class="list-group-item adv-desc">
+									<p><span style="color: rgb(31, 31, 31); font-family: " google="" sans",="" roboto,="" robotodraft,="" helvetica,="" arial,="" sans-serif;="" font-size:="" small;="" font-variant-ligatures:="" no-contextual;"="">Ophthalmic Assistant:&nbsp;</span></p><font color="#000000" face="open sans, sans-serif"><span style="font-size: 16px; background-color: rgb(255, 255, 255);"><b>Admit Card Link:</b>&nbsp;</span></font><a href="https://cdn3.digialm.com//EForms/configuredHtml/1631/95383/login.html" target="_blank"><font color="#000000" style="background-color: rgb(255, 255, 0);">https://cdn3.digialm.com//EForms/configuredHtml/1631/95383/login.html</font></a><p><font color="#000000"><b>Mock Test Link:</b>&nbsp;</font><a href="https://g21.digialm.com:443//OnlineAssessment/index.html?1631@@M19" target="_blank">https://g21.digialm.com:443//OnlineAssessment/index.html?1631@@M19</a><a href="https://g21.digialm.com:443//OnlineAssessment/index.html?1631@@M19" target="_blank"></a></p><p><font color="#000000"><b>Online Objection Link</b> <b>:</b>&nbsp;</font><a href="https://cdn3.digialm.com/EForms/configuredHtml/1631/95383/login.html" target="_blank"><font color="#000000" style="background-color: rgb(255, 255, 0);">https://cdn3.digialm.com/EForms/configuredHtml/1631/95383/login.html</font></a></p><p><a href="https://cdn3.digialm.com/EForms/configuredHtml/1631/95383/Registration.html" target="_blank"></a><br></p>								</li>
+																								<li class="list-group-item adv-detail">
+									<span class="adv-title">
+																		<a title="Open document" href="shs/advertisement/1777995494.pdf" target="_blank">
+										<b class="newslinkhead">Cutoff Marks Merit List for Advertisement No. 07/2025</b>
+									</a>
+																		<img class="new-badge" src="shs_assets/images/icons/new.gif" alt="New">									</span>
+																	</li>
+																<li class="list-group-item adv-detail">
+									<span class="adv-title">
+																		<a title="Open document" href="shs/advertisement/1774687606.pdf" target="_blank">
+										<b class="newslinkhead">Important notice regarding document verification under Advt. No. 07/2025</b>
+									</a>
+																		<img class="new-badge" src="shs_assets/images/icons/new.gif" alt="New">									</span>
+																	</li>
+																<li class="list-group-item adv-detail">
+									<span class="adv-title">
+																		<a title="Open document" href="shs/advertisement/1767680130.pdf" target="_blank">
+										<b class="newslinkhead">Detailed Instruction Against Adv. No. 07_2025</b>
+									</a>
+																		<img class="new-badge" src="shs_assets/images/icons/new.gif" alt="New">									</span>
+																	</li>
+																<li class="list-group-item adv-detail">
+									<span class="adv-title">
+																		<a title="Open document" href="shs/advertisement/1765367193.pdf" target="_blank">
+										<b class="newslinkhead">Important Notice Against Advt. No. 07_2025</b>
+									</a>
+																		<img class="new-badge" src="shs_assets/images/icons/new.gif" alt="New">									</span>
+																	</li>
+																<li class="list-group-item adv-detail">
+									<span class="adv-title">
+																		<a title="Open document" href="shs/advertisement/1764065748.pdf" target="_blank">
+										<b class="newslinkhead">Syllabus - Ophthalmic assistant Advt. No 07/2025</b>
+									</a>
+																		<img class="new-badge" src="shs_assets/images/icons/new.gif" alt="New">									</span>
+																	</li>
+																<li class="list-group-item adv-detail">
+									<span class="adv-title">
+																		<a title="Open document" href="shs/advertisement/1754480057.pdf" target="_blank">
+										<b class="newslinkhead">Short Advertisement</b>
+									</a>
+																		<img class="new-badge" src="shs_assets/images/icons/new.gif" alt="New">									</span>
+																	</li>
+																<li class="list-group-item adv-detail">
+									<span class="adv-title">
+																		<a title="Open document" href="shs/advertisement/1754479985.pdf" target="_blank">
+										<b class="newslinkhead">ToR Ophthalmic Assistant Advt No. 07_2025</b>
+									</a>
+																		<img class="new-badge" src="shs_assets/images/icons/new.gif" alt="New">									</span>
+																	</li>
+																</ul>
+							</td>
+						</tr>
+												<tr>
+							<td>8</td>
+							<td>
+								<ul class="adv-list">
+																<li class="list-group-item adv-main adv-has-apply">
+									<span class="adv-title">
+																		<a title="Open advertisement" href="shs/advertisement/1750400113.pdf" target="_blank">
+										<b class="newslinkhead">'WALK-IN-RECRUITMENT ' FOR MEDICAL OFFICER (APHC) AGAINST ADVT. NO. - 06/2025</b>
+									</a> 
+																											</span>
+									<span class="adv-actions"><a class="adv-apply-btn" href="https://healthhrshs.bihar.gov.in/" target="_blank" rel="noopener"><i class="fa fa-pencil-square-o" aria-hidden="true"></i> Apply</a></span>								</li>
+																								<li class="list-group-item adv-detail">
+									<span class="adv-title">
+																		<a title="Open document" href="shs/advertisement/1768368986.pdf" target="_blank">
+										<b class="newslinkhead">Candidature Posting Order No. 7086 dated 12.01.2026 for Medical Officer - APHC against Advt. No. 06/2025</b>
+									</a>
+																											</span>
+																	</li>
+																<li class="list-group-item adv-detail">
+									<span class="adv-title">
+																		<a title="Open document" href="shs/advertisement/1768368766.pdf" target="_blank">
+										<b class="newslinkhead">Candidature Cancelation Order No. 7085 dated 12.01.2026 for Medical Officer-APHC against Advt. No. 06/2025</b>
+									</a>
+																											</span>
+																	</li>
+																<li class="list-group-item adv-detail">
+									<span class="adv-title">
+																		<a title="Open document" href="shs/advertisement/1766467714.pdf" target="_blank">
+										<b class="newslinkhead">POSTING FROM WAITING ORDER NO -6720 Dated-22.12.2025 FOR THE POST OF MEDICAL OFFICER - APHC AGAINST ADVT NO 06/2025</b>
+									</a>
+																		<img class="new-badge" src="shs_assets/images/icons/new.gif" alt="New">									</span>
+																	</li>
+																<li class="list-group-item adv-detail">
+									<span class="adv-title">
+																		<a title="Open document" href="shs/advertisement/1766467685.pdf" target="_blank">
+										<b class="newslinkhead">CANDIDATURE CANCELLATION ORDER NO 6719 Dated - 22.12.2025 FOR THE POST OF MEDICAL OFFICER - APHC AGAINST ADVT NO 06/2025</b>
+									</a>
+																		<img class="new-badge" src="shs_assets/images/icons/new.gif" alt="New">									</span>
+																	</li>
+																<li class="list-group-item adv-detail">
+									<span class="adv-title">
+																		<a title="Open document" href="shs/advertisement/1755188170.pdf" target="_blank">
+										<b class="newslinkhead">Posting Order against Advt. No. 06/2025.</b>
+									</a>
+																		<img class="new-badge" src="shs_assets/images/icons/new.gif" alt="New">									</span>
+																	</li>
+																<li class="list-group-item adv-detail">
+									<span class="adv-title">
+																		<a title="Open document" href="shs/advertisement/1755187994.pdf" target="_blank">
+										<b class="newslinkhead">Final Selection Result against Advt No. 06/2025.</b>
+									</a>
+																		<img class="new-badge" src="shs_assets/images/icons/new.gif" alt="New">									</span>
+																	</li>
+																<li class="list-group-item adv-detail">
+									<span class="adv-title">
+																		<a title="Open document" href="shs/advertisement/1752924988.pdf" target="_blank">
+										<b class="newslinkhead">List of Candidate Shortlisted for the Document Verification Against the post of Medical Officer(APHC) Under Advt No.06/2025</b>
+									</a>
+																											</span>
+																	</li>
+																<li class="list-group-item adv-detail">
+									<span class="adv-title">
+																		<a title="Open document" href="shs/advertisement/1752924847.pdf" target="_blank">
+										<b class="newslinkhead">Document Verification Notice against Advt no 06/2025</b>
+									</a>
+																											</span>
+																	</li>
+																<li class="list-group-item adv-detail">
+									<span class="adv-title">
+																		<a title="Open document" href="shs/advertisement/1752924800.pdf" target="_blank">
+										<b class="newslinkhead">Important Notice against Advt no 06/2025</b>
+									</a>
+																											</span>
+																	</li>
+																<li class="list-group-item adv-detail">
+									<span class="adv-title">
+																		<a title="Open document" href="shs/advertisement/1750478356.pdf" target="_blank">
+										<b class="newslinkhead">Detailed Instruction - Medical Officer (APHC)</b>
+									</a>
+																											</span>
+																	</li>
+																<li class="list-group-item adv-detail">
+									<span class="adv-title">
+																		<a title="Open document" href="shs/advertisement/1750477818.pdf" target="_blank">
+										<b class="newslinkhead">Advt no. 06/2025- English.</b>
+									</a>
+																											</span>
+																	</li>
+																<li class="list-group-item adv-detail">
+									<span class="adv-title">
+																		<a title="Open document" href="shs/advertisement/1750477792.pdf" target="_blank">
+										<b class="newslinkhead">Advt no. 06/2025- Hindi</b>
+									</a>
+																											</span>
+																	</li>
+																</ul>
+							</td>
+						</tr>
+												<tr>
+							<td>9</td>
+							<td>
+								<ul class="adv-list">
+																<li class="list-group-item adv-main adv-has-apply">
+									<span class="adv-title">
+																		<a title="Open advertisement" href="shs/advertisement/1747111308.pdf" target="_blank">
+										<b class="newslinkhead">Applications invited for the post of recruitment of AYUSH MO (Mainstream/RBSK) (on contractual basis) at PHC/CHC/APHC of Bihar under National Health Mission against Advt no. 05/2025</b>
+									</a> 
+																											</span>
+									<span class="adv-actions"><a class="adv-apply-btn" href="https://cdn3.digialm.com/EForms/configuredHtml/1631/94372/Registration.html" target="_blank" rel="noopener"><i class="fa fa-pencil-square-o" aria-hidden="true"></i> Apply</a></span>								</li>
+																<li class="list-group-item adv-desc">
+									<p><a href="https://cdn3.digialm.com//EForms/configuredHtml/1631/94372/login.html" target="_blank"><font color="#000000" style="background-color: rgb(255, 255, 0);">Hall Ticket Download Link:</font> </a><a href="https://cdn3.digialm.com//EForms/configuredHtml/1631/94372/login.html" target="_blank">https://cdn3.digialm.com//EForms/configuredHtml/1631/94372/login.html</a></p><p><a href="https://g21.digialm.com:443//OnlineAssessment/index.html?1631@@M19" target="_blank"><font color="#000000" style="background-color: rgb(255, 255, 0);">Mock Test Link:</font> </a><a href="https://g21.digialm.com:443//OnlineAssessment/index.html?1631@@M19" target="_blank">https://g21.digialm.com:443//OnlineAssessment/index.html?1631@@M19</a></p><p><font color="#000000" style="background-color: rgb(255, 255, 0);"><b><a href="https://cdn3.digialm.com//EForms/configuredHtml/1631/94372/login.html" target="_blank">Scorecard link :&nbsp;</a>&nbsp;</b></font><a href="https://cdn3.digialm.com//EForms/configuredHtml/1631/94372/login.html" target="_blank"> https://cdn3.digialm.com//EForms/configuredHtml/1631/94372/login.html</a><br><br><a href="https://cdn3.digialm.com/EForms/configuredHtml/1631/94372/Registration.html" target="_blank" style="background: 0px 0px rgb(255, 255, 255); color: rgb(199, 5, 20); font-size: small; outline-style: initial; outline-width: 0px; font-family: Arial, Helvetica, sans-serif;"></a></p>								</li>
+																								<li class="list-group-item adv-detail">
+									<span class="adv-title">
+																		<a title="Open document" href="shs/advertisement/1777970972.pdf" target="_blank">
+										<b class="newslinkhead">Cutoff and score card</b>
+									</a>
+																		<img class="new-badge" src="shs_assets/images/icons/new.gif" alt="New">									</span>
+																	</li>
+																<li class="list-group-item adv-detail">
+									<span class="adv-title">
+																		<a title="Open document" href="shs/advertisement/1769075122.pdf" target="_blank">
+										<b class="newslinkhead">Corrigendum Study Leave Order No-7323 Dated 21.01.2026 for AYUSH Doctor (Advt. No. 05/2025)</b>
+									</a>
+																											</span>
+																	</li>
+																<li class="list-group-item adv-detail">
+									<span class="adv-title">
+																		<a title="Open document" href="shs/advertisement/1768996128.pdf" target="_blank">
+										<b class="newslinkhead">Study Leave Order No-7300 Dated-20.01.2026 for AYUSH Doctor (Advt. No. 05/2025)</b>
+									</a>
+																											</span>
+																	</li>
+																<li class="list-group-item adv-detail">
+									<span class="adv-title">
+																		<a title="Open document" href="shs/advertisement/1759032635.pdf" target="_blank">
+										<b class="newslinkhead">Important Notice Objection Invitation Against Advt No. 05/2025</b>
+									</a>
+																		<img class="new-badge" src="shs_assets/images/icons/new.gif" alt="New">									</span>
+																	</li>
+																<li class="list-group-item adv-detail">
+									<span class="adv-title">
+																		<a title="Open document" href="shs/advertisement/1759032301.pdf" target="_blank">
+										<b class="newslinkhead">List of Disqualified Candidate Against Advt No. 05/2025</b>
+									</a>
+																		<img class="new-badge" src="shs_assets/images/icons/new.gif" alt="New">									</span>
+																	</li>
+																<li class="list-group-item adv-detail">
+									<span class="adv-title">
+																		<a title="Open document" href="shs/advertisement/1759032243.pdf" target="_blank">
+										<b class="newslinkhead">IMPORTANT NOTICE REGARDING REGISTRATION RELAXATION UNDER ADVT NO. 05_2025</b>
+									</a>
+																		<img class="new-badge" src="shs_assets/images/icons/new.gif" alt="New">									</span>
+																	</li>
+																<li class="list-group-item adv-detail">
+									<span class="adv-title">
+																		<a title="Open document" href="shs/advertisement/1758556527.pdf" target="_blank">
+										<b class="newslinkhead">Short Notice of Document Verification against Advt No. 05/2025.</b>
+									</a>
+																		<img class="new-badge" src="shs_assets/images/icons/new.gif" alt="New">									</span>
+																	</li>
+																<li class="list-group-item adv-detail">
+									<span class="adv-title">
+																		<a title="Open document" href="shs/advertisement/1758556489.pdf" target="_blank">
+										<b class="newslinkhead">Detailed Notice of Document Verification for Candidates against Advt No.05/2025.</b>
+									</a>
+																		<img class="new-badge" src="shs_assets/images/icons/new.gif" alt="New">									</span>
+																	</li>
+																<li class="list-group-item adv-detail">
+									<span class="adv-title">
+																		<a title="Open document" href="shs/advertisement/1758556406.pdf" target="_blank">
+										<b class="newslinkhead">Unani : List of Candidates Shortlisted for Document Verification against Advt No. 05/2025</b>
+									</a>
+																		<img class="new-badge" src="shs_assets/images/icons/new.gif" alt="New">									</span>
+																	</li>
+																<li class="list-group-item adv-detail">
+									<span class="adv-title">
+																		<a title="Open document" href="shs/advertisement/1758556360.pdf" target="_blank">
+										<b class="newslinkhead">Homeopathy: List of Candidates Shortlisted for Document Verification against Advt No. 05/2025</b>
+									</a>
+																		<img class="new-badge" src="shs_assets/images/icons/new.gif" alt="New">									</span>
+																	</li>
+																<li class="list-group-item adv-detail">
+									<span class="adv-title">
+																		<a title="Open document" href="shs/advertisement/1758556310.pdf" target="_blank">
+										<b class="newslinkhead">Ayurveda : List of Candidates Shortlisted for Document Verification against Advt No. 05/2025</b>
+									</a>
+																		<img class="new-badge" src="shs_assets/images/icons/new.gif" alt="New">									</span>
+																	</li>
+																<li class="list-group-item adv-detail">
+									<span class="adv-title">
+																		<a title="Open document" href="shs/advertisement/1753425597.pdf" target="_blank">
+										<b class="newslinkhead">Objection Notice Against Advt No. 05/2025</b>
+									</a>
+																											</span>
+																	</li>
+																<li class="list-group-item adv-detail adv-desc">
+									<p><a href="https://cdn3.digialm.com/EForms/configuredHtml/1631/94372/login.html" target="_blank"><font color="#000000" style="background-color: rgb(255, 255, 0);">Online Objection Link Against Advt No. 05/2025</font></a><br></p>								</li>
+																<li class="list-group-item adv-detail">
+									<span class="adv-title">
+																		<a title="Open document" href="shs/advertisement/1752242035.pdf" target="_blank">
+										<b class="newslinkhead">Important Notice related to CBT. Against Advt.No 05/2025</b>
+									</a>
+																											</span>
+																	</li>
+																<li class="list-group-item adv-detail">
+									<span class="adv-title">
+																		<a title="Open document" href="shs/advertisement/1750078712.pdf" target="_blank">
+										<b class="newslinkhead">Important Notice for Extension of Last date of Online Application Form Filling against Advt No. 05/2025.</b>
+									</a>
+																											</span>
+																	</li>
+																<li class="list-group-item adv-detail">
+									<span class="adv-title">
+																		<a title="Open document" href="shs/advertisement/1748670508.pdf" target="_blank">
+										<b class="newslinkhead">Corrigendum against Advt. No. 05/2025.</b>
+									</a>
+																											</span>
+																	</li>
+																<li class="list-group-item adv-detail">
+									<span class="adv-title">
+																		<a title="Open document" href="shs/advertisement/1748670459.pdf" target="_blank">
+										<b class="newslinkhead">Syllabus - Ayurveda Against Advt. No. 05/2025</b>
+									</a>
+																											</span>
+																	</li>
+																<li class="list-group-item adv-detail">
+									<span class="adv-title">
+																		<a title="Open document" href="shs/advertisement/1748670408.pdf" target="_blank">
+										<b class="newslinkhead">Syllabus - Homeopathy Against Advt. No. 05/2025</b>
+									</a>
+																											</span>
+																	</li>
+																<li class="list-group-item adv-detail">
+									<span class="adv-title">
+																		<a title="Open document" href="shs/advertisement/1748670342.pdf" target="_blank">
+										<b class="newslinkhead">Syllabus - Unani Against Advt. No. 05/2025</b>
+									</a>
+																											</span>
+																	</li>
+																<li class="list-group-item adv-detail">
+									<span class="adv-title">
+																		<a title="Open document" href="shs/advertisement/1747481575.pdf" target="_blank">
+										<b class="newslinkhead">ToR Ayush RBSK Advt No. 05_2025</b>
+									</a>
+																											</span>
+																	</li>
+																<li class="list-group-item adv-detail">
+									<span class="adv-title">
+																		<a title="Open document" href="shs/advertisement/1747481552.pdf" target="_blank">
+										<b class="newslinkhead">ToR Ayush Mainstream Advt No. 05_2025</b>
+									</a>
+																											</span>
+																	</li>
+																<li class="list-group-item adv-detail">
+									<span class="adv-title">
+																		<a title="Open document" href="shs/advertisement/1747111460.pdf" target="_blank">
+										<b class="newslinkhead">Advt no. 05/2025- Short Advertisement</b>
+									</a>
+																											</span>
+																	</li>
+																<li class="list-group-item adv-detail">
+									<span class="adv-title">
+																		<a title="Open document" href="shs/advertisement/1747111395.pdf" target="_blank">
+										<b class="newslinkhead">Advt no. 05/2025 - Detailed Instruction</b>
+									</a>
+																											</span>
+																	</li>
+																</ul>
+							</td>
+						</tr>
+</table></body></html>
+<!-- fixture trimmed at a row boundary -->

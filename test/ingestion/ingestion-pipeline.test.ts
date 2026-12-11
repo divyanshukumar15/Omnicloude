@@ -16,6 +16,7 @@ import { DocumentDownloader } from '../../src/backend/ingestion/downloader/docum
 import { PdfValidator } from '../../src/backend/ingestion/pdf/pdf-validator.ts';
 import { TextExtractor } from '../../src/backend/ingestion/extraction/text-extractor.ts';
 import { IngestionError } from '../../src/backend/ingestion/types.ts';
+import { getBiharSources } from '../../src/backend/sources/bihar-registry.ts';
 import { sourceRegistry } from '../../src/backend/ingestion/adapters/registry.ts';
 import { initDatabase, closeDatabase } from '../../src/backend/database/index.ts';
 import { ProvenanceService } from '../../src/backend/ingestion/provenance/provenance-service.ts';
@@ -382,8 +383,9 @@ describe('Phase 2 - Official Document Ingestion Pipeline Tests', () => {
 
   // 11. Government Source Adapters Health Check Distinction (PASS vs INCONCLUSIVE)
   it('[INCONCLUSIVE] should verify all 7 official adapters report UNVERIFIED/INCONCLUSIVE when live sandbox access is restricted', async () => {
-    const allAdapters = sourceRegistry.getAll();
-    assert.equal(allAdapters.length, 7);
+    // Bihar sources come from the data-driven registry (BPSC/BSSC custom classes + config-driven adapters).
+    const registryCount = getBiharSources().length;
+    assert.equal(sourceRegistry.getAll().length, 5 + registryCount);
 
     // Jurisdictions check
     const central = sourceRegistry.getByJurisdiction('CENTRAL');
@@ -391,8 +393,14 @@ describe('Phase 2 - Official Document Ingestion Pipeline Tests', () => {
     const up = sourceRegistry.getByJurisdiction('UTTAR_PRADESH');
 
     assert.equal(central.length, 3); // SSC, UPSC, RRB
-    assert.equal(bihar.length, 2);   // BPSC, BSSC
+    assert.equal(bihar.length, registryCount);
     assert.equal(up.length, 2);      // UPPSC, UPSSSC
+
+    // The 7 hand-written portal adapters (registry sources are verified by npm run verify:sources).
+    const allAdapters = sourceRegistry
+      .getAll()
+      .filter((a) => !a.sourceId.startsWith('IN-BIHAR-') || a.sourceId === 'IN-BIHAR-BPSC' || a.sourceId === 'IN-BIHAR-BSSC');
+    assert.equal(allAdapters.length, 7);
 
     // Concurrently verify health check statuses with 1500ms timeout
     const healthResults = await Promise.all(

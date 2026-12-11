@@ -775,4 +775,59 @@ describe('Automatic Source Discovery Seeder & Scheduler Lifecycle Tests', () => 
     assert.equal(getSchedulerRuntimeHealth(rawEnv).running, false);
     assert.equal(getSchedulerRuntimeHealth(rawEnv).seeder.running, false);
   });
+
+  it('[PASS] cold start with many due sources is capped by maxActiveDiscoveryJobs and drains as jobs finish (load-spike guard)', async () => {
+    initDatabase({ path: ':memory:', forceNew: true });
+    for (let i = 1; i <= 10; i += 1) {
+      createSource({ id: `SRC-SPIKE-${String(i).padStart(2, '0')}`, checkIntervalMinutes: 60 });
+    }
+    const nowMs = Date.parse('2026-11-20T10:00:00.000Z');
+    const seeder = new SourceDiscoverySeeder({
+      nowFn: () => nowMs,
+      config: { enabled: true, maxAttempts: 3, maxActiveDiscoveryJobs: 4 },
+    });
+
+    // Pass 1: only 4 of 10 due sources are queued; the rest stay due (deferred, no job created).
+    const pass1 = await seeder.seedDueSources();
+    assert.equal(pass1.evaluatedSources, 10);
+    assert.equal(pass1.queuedCount, 4);
+    assert.equal(pass1.deferredCount, 6);
+    const deferred = pass1.decisions.filter((d) => d.outcome === 'DEFERRED_CONCURRENCY_CAP');
+    assert.equal(deferred.length, 6);
+    for (const d of deferred) {
+      assert.equal(getJobService().listJobsByTarget('SOURCE', d.sourceId).length, 0);
+    }
+
+    // Pass 2 with all 4 still active: nothing new queued.
+    const pass2 = await seeder.seedDueSources();
+    assert.equal(pass2.queuedCount, 0);
+    assert.equal(pass2.deferredCount, 6);
+
+    // Two jobs finish -> exactly two more sources are queued.
+    const jobService = getJobService();
+    const queuedIds = pass1.decisions.filter((d) => d.outcome === 'QUEUED').map((d) => d.jobId!);
+    for (const jobId of queuedIds.slice(0, 2)) {
+      jobService.startJob(jobId);
+      jobService.completeJob(jobId);
+    }
+    const pass3 = await seeder.seedDueSources();
+    assert.equal(pass3.queuedCount, 2);
+    assert.equal(pass3.deferredCount, 4);
+
+    let active = 0;
+    for (let i = 1; i <= 10; i += 1) {
+      const jobs = jobService.listJobsByTarget('SOURCE', `SRC-SPIKE-${String(i).padStart(2, '0')}`);
+      if (jobs.some((j) => ['PENDING', 'RUNNING', 'PAUSED'].includes(j.status))) active += 1;
+    }
+    assert.equal(active, 4, 'never more than the cap in flight');
+
+    // Cap 0 disables the guard: every remaining due source is queued at once.
+    const uncapped = new SourceDiscoverySeeder({
+      nowFn: () => nowMs,
+      config: { enabled: true, maxAttempts: 3, maxActiveDiscoveryJobs: 0 },
+    });
+    const pass4 = await uncapped.seedDueSources();
+    assert.equal(pass4.queuedCount, 4);
+    assert.equal(pass4.deferredCount, 0);
+  });
 });

@@ -12,6 +12,13 @@ import type { StructuredRecruitmentData } from '../../src/backend/extraction/typ
 import { createDefaultStructuredFields } from '../../src/backend/extraction/index.ts';
 import { getPipelineEngine } from '../../src/backend/pipeline/index.ts';
 
+// Fixture dates are relative to "now" so the freshness gate (expired last date) never time-bombs them.
+const isoPlusDays = (days: number): string => new Date(Date.now() + days * 86_400_000).toISOString().slice(0, 10);
+const dmy = (iso: string): string => `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}`;
+const START_ISO = isoPlusDays(30);
+const LAST_ISO = isoPlusDays(60);
+const AFTER_LAST_ISO = isoPlusDays(90);
+
 function createValidCompleteFields(docId: string, pageText: string): StructuredRecruitmentData {
   const f = createDefaultStructuredFields('IN-CENTRAL-SSC', docId);
 
@@ -59,24 +66,24 @@ function createValidCompleteFields(docId: string, pageText: string): StructuredR
     verified_in_document: true,
   };
 
-  f.application_start_date.value = '2026-06-01';
+  f.application_start_date.value = START_ISO;
   f.application_start_date.state = 'VERIFIED';
   f.application_start_date.evidence = {
     document_id: docId,
     page_number: 1,
     field_name: 'application_start_date',
-    evidence_text: 'Dates for submission of online applications: 01/06/2026',
+    evidence_text: `Dates for submission of online applications: ${dmy(START_ISO)}`,
     extraction_method: 'DIRECT_TEXT',
     verified_in_document: true,
   };
 
-  f.application_last_date.value = '2026-07-01';
+  f.application_last_date.value = LAST_ISO;
   f.application_last_date.state = 'VERIFIED';
   f.application_last_date.evidence = {
     document_id: docId,
     page_number: 1,
     field_name: 'application_last_date',
-    evidence_text: 'Last date and time for receipt of online applications: 01/07/2026',
+    evidence_text: `Last date and time for receipt of online applications: ${dmy(LAST_ISO)}`,
     extraction_method: 'DIRECT_TEXT',
     verified_in_document: true,
   };
@@ -157,8 +164,8 @@ const SAMPLE_PAGE_1 = `
 STAFF SELECTION COMMISSION
 Notice No. 04/2026-CGL
 COMBINED GRADUATE LEVEL EXAMINATION 2026
-Dates for submission of online applications: 01/06/2026 to 01/07/2026
-Last date and time for receipt of online applications: 01/07/2026 (23:00 hours)
+Dates for submission of online applications: ${dmy(START_ISO)} to ${dmy(LAST_ISO)}
+Last date and time for receipt of online applications: ${dmy(LAST_ISO)} (23:00 hours)
 Total Vacancies: Approximately 12000 vacancies are available for recruitment.
 Essential Educational Qualification: Bachelor's Degree from a recognized University or equivalent.
 Age limit: Minimum 18 years and Maximum 32 years as on 01/08/2026.
@@ -310,8 +317,8 @@ describe('Phase 6 - Production-Grade Publishing Gate', () => {
 
     // Subtest B: Start date AFTER last date
     const fieldsB = createValidCompleteFields(docId, SAMPLE_PAGE_1);
-    fieldsB.application_start_date.value = '2026-08-01';
-    fieldsB.application_last_date.value = '2026-07-01';
+    fieldsB.application_start_date.value = AFTER_LAST_ISO;
+    fieldsB.application_last_date.value = LAST_ISO;
 
     const targetB: PublishingEvaluationTarget = {
       recruitmentId: 'rec-gate-date-sequence-conflict',
@@ -440,8 +447,8 @@ describe('Phase 6 - Production-Grade Publishing Gate', () => {
       department: 'Staff Selection Commission',
       notification_number: '04/2026-CGL',
       total_vacancies: 12000,
-      application_start_date: '2026-06-01',
-      application_end_date: '2026-07-01',
+      application_start_date: START_ISO,
+      application_end_date: LAST_ISO,
       raw_payload_json: null,
       status: 'DRAFT',
     });
@@ -455,7 +462,7 @@ describe('Phase 6 - Production-Grade Publishing Gate', () => {
       amendment_type: 'DATE_EXTENSION',
       updated_field: 'application_last_date',
       source_page: 1,
-      old_value: '2026-07-01',
+      old_value: LAST_ISO,
       new_value: '2026-02-31',
       evidence_snippet: 'Extended date: 31/02/2026',
       effective_date: '2026-02-31',
@@ -577,7 +584,7 @@ describe('Phase 6 - Production-Grade Publishing Gate', () => {
       department: 'Staff Selection Commission',
       notification_number: '04/2026-CGL',
       total_vacancies: 12000,
-      application_start_date: '2026-06-01',
+      application_start_date: START_ISO,
       application_end_date: null,
       raw_payload_json: JSON.stringify({ fields: initialFields }),
       status: 'DRAFT',
@@ -596,7 +603,7 @@ describe('Phase 6 - Production-Grade Publishing Gate', () => {
     // Step 2: Fix flaw by correcting the recruitment fields with verified evidence
     const correctedFields = createValidCompleteFields(docId, SAMPLE_PAGE_1);
     repos.recruitments.update(recId, {
-      application_end_date: '2026-07-01',
+      application_end_date: LAST_ISO,
       raw_payload_json: JSON.stringify({ fields: correctedFields }),
     });
 

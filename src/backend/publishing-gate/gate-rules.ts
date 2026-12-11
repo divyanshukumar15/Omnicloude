@@ -13,6 +13,31 @@ import { DateValidator } from '../extraction/date-validator.ts';
 import { EvidenceValidator } from '../extraction/evidence-validator.ts';
 import type { ExtractedField, StructuredRecruitmentData } from '../extraction/types.ts';
 import type { RepositoryContainer } from '../database/index.ts';
+import { OFFICIAL_SOURCE_DOMAINS, isHostAllowedForSource } from '../ingestion/discovery/official-domains.ts';
+import type { ListingEvidence } from './types.ts';
+
+/** "Advt. No. 03/25", "03/2025", "०३/२०२५" -> "3/2025" (number without leading zeros / 4-digit year). */
+export function normalizeAdvtNo(raw: string | null | undefined): string | null {
+  if (!raw) return null;
+  const ascii = String(raw).replace(/[०-९]/g, (d) => String('०१२३४५६७८९'.indexOf(d)));
+  const m = ascii.match(/(\d{1,4})\s*[\/\-]\s*(\d{2,4})(?!\d)/);
+  if (!m) return null;
+  const num = String(Number(m[1]));
+  const yr = m[2].length === 2 ? `20${m[2]}` : m[2].length === 4 ? m[2] : null;
+  return yr ? `${num}/${yr}` : null;
+}
+
+function advtAppearsInText(listingAdvt: string, pages: Array<{ extractedText: string }>): boolean {
+  const target = normalizeAdvtNo(listingAdvt);
+  if (!target) return false;
+  for (const p of pages) {
+    const text = String(p.extractedText || '').replace(/[०-९]/g, (d) => String('०१२३४५६७८९'.indexOf(d)));
+    for (const m of text.matchAll(/(\d{1,4})\s*[\/\-]\s*(\d{2,4})(?!\d)/g)) {
+      if (normalizeAdvtNo(m[0]) === target) return true;
+    }
+  }
+  return false;
+}
 
 export interface GateRuleCheckContext {
   target: PublishingEvaluationTarget;
@@ -21,6 +46,7 @@ export interface GateRuleCheckContext {
   sourceId: string;
   pages: Array<{ pageNumber: number; extractedText: string }>;
   repos?: RepositoryContainer;
+  listing?: ListingEvidence | null;
 }
 
 export class GateRules {
@@ -84,6 +110,9 @@ export class GateRules {
     // 9. Hallucination Check
     this.checkHallucinations(context, criticalFailures, reasons, summary);
 
+    // 10. Listing row vs PDF cross-check (advertisement number / application last date)
+    this.checkListingPdfConsistency(context, criticalFailures, reasons, warnings);
+
     return {
       criticalFailures,
       reasons,
@@ -111,10 +140,8 @@ export class GateRules {
     if (ctx.repos) {
       const source = ctx.repos.sources.findById(ctx.sourceId);
       if (!source) {
-        // Fallback: check if source belongs to known central or state adapter pattern
-        const knownPrefixes = ['IN-CENTRAL-', 'IN-BIHAR-', 'IN-UP-'];
-        const isKnownPrefix = knownPrefixes.some((p) => ctx.sourceId.startsWith(p));
-        if (!isKnownPrefix) {
+        // Not in the DB yet: accept only ids defined in the code registry (no prefix-based fallback).
+        if (!OFFICIAL_SOURCE_DOMAINS[ctx.sourceId]) {
           failures.push('OFFICIAL_SOURCE_NOT_IDENTIFIED');
           reasons.push(`Official source '${ctx.sourceId}' is not registered in source registry`);
           summary.officialSourceIdentified = false;
@@ -216,6 +243,35 @@ export class GateRules {
       summary.documentProvenanceStored = false;
     } else {
       summary.documentProvenanceStored = true;
+    }
+
+    // Strict host allowlist: the document URL and its final (post-redirect) URL must both be on the
+    // allowlist of THIS source (exact hosts + path prefixes from the registry).
+    if (sourceUrl && ctx.sourceId && OFFICIAL_SOURCE_DOMAINS[ctx.sourceId]) {
+      const urls = new Set<string>([sourceUrl]);
+      const canonical = ctx.target.document?.canonicalUrl;
+      if (canonical) urls.add(canonical);
+      if (ctx.repos && ctx.documentId) {
+        const dbDoc = ctx.repos.documents.findById(ctx.documentId);
+        if (dbDoc?.source_url) urls.add(dbDoc.source_url);
+        if (dbDoc?.canonical_url) urls.add(dbDoc.canonical_url);
+      }
+      const rejected = [...urls].filter((u) => !isHostAllowedForSource(u, ctx.sourceId));
+      if (rejected.length > 0) {
+        failures.push('DOCUMENT_HOST_NOT_ALLOWED');
+        reasons.push(
+          `Document host not on the allowlist of ${ctx.sourceId}: ${rejected
+            .map((u) => {
+              try {
+                return new URL(u).hostname;
+              } catch {
+                return u;
+              }
+            })
+            .join(', ')}`
+        );
+        summary.documentProvenanceStored = false;
+      }
     }
 
     // SHA-256 checksum: must be non-empty, typically 64 hex characters
@@ -770,6 +826,66 @@ export class GateRules {
     }
 
     summary.noCorrigendumConflicts = true;
+  }
+
+  /**
+   * Condition 10: the listing row and the PDF must agree.
+   *  - advertisement number: listing advt no must equal the extracted advertisement_number, unless
+   *    the listing number appears verbatim in the PDF text (rows often cite the parent advt);
+   *  - application last date: compared ONLY when the listing states an explicit application last
+   *    date (closingDateKind APPLICATION_LAST_DATE), never a board display-end date.
+   * A corrigendum row, or a recruitment with a linked corrigendum, downgrades a date mismatch to a
+   * warning (the corrigendum is the documented reason). Mismatch => blocked and held (CONFLICT).
+   */
+  private static checkListingPdfConsistency(
+    ctx: GateRuleCheckContext,
+    failures: CriticalFailureCode[],
+    reasons: string[],
+    warnings: string[]
+  ): void {
+    const listing = ctx.listing ?? ctx.target.listing ?? null;
+    if (!listing) return;
+    const mismatches: string[] = [];
+
+    const listingAdvt = normalizeAdvtNo(listing.advertisementNumber);
+    const extractedRaw = ctx.fields.advertisement_number?.value;
+    const extractedAdvt = normalizeAdvtNo(extractedRaw === null || extractedRaw === undefined ? null : String(extractedRaw));
+    if (listingAdvt && extractedAdvt && listingAdvt !== extractedAdvt && !advtAppearsInText(listingAdvt, ctx.pages || [])) {
+      mismatches.push(`advertisement number: listing ${listing.advertisementNumber} vs PDF ${String(extractedRaw)}`);
+    }
+
+    const isCorrigendumRow = /corrigendum|addendum/i.test(String(listing.category || ''));
+    const hasLinkedCorrigendum = Boolean(
+      ctx.repos &&
+        ctx.target.recruitmentId &&
+        (() => {
+          try {
+            return ctx.repos!.corrigendumAssociations.listByOriginalRecruitment(ctx.target.recruitmentId).length > 0;
+          } catch {
+            return false;
+          }
+        })()
+    );
+    const listingLast = String(listing.closingDate || '');
+    const pdfLast = String(ctx.fields.application_last_date?.value || '');
+    if (
+      listing.closingDateKind === 'APPLICATION_LAST_DATE' &&
+      /^\d{4}-\d{2}-\d{2}$/.test(listingLast) &&
+      /^\d{4}-\d{2}-\d{2}$/.test(pdfLast) &&
+      listingLast !== pdfLast
+    ) {
+      const msg = `application last date: listing ${listingLast} vs PDF ${pdfLast}`;
+      if (isCorrigendumRow || hasLinkedCorrigendum) {
+        warnings.push(`LISTING_PDF_DATE_DIFFERS_CORRIGENDUM: ${msg}`);
+      } else {
+        mismatches.push(msg);
+      }
+    }
+
+    if (mismatches.length > 0) {
+      failures.push('LISTING_PDF_MISMATCH');
+      reasons.push(`LISTING_PDF_MISMATCH (held for review): ${mismatches.join('; ')}`);
+    }
   }
 
   /**

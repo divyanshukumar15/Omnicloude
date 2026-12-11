@@ -27,6 +27,8 @@ COPY --from=builder --chown=node:node /app/package.json ./package.json
 COPY --from=builder --chown=node:node /app/node_modules ./node_modules
 COPY --from=builder --chown=node:node /app/dist/worker/server.js /app/dist/worker/server.js
 COPY --from=builder --chown=node:node /app/worker/package.json ./worker/package.json
+# Bundled intermediate CA(s) for official hosts with incomplete TLS chains (see src/backend/sources/tls-trust.ts)
+COPY --from=builder --chown=node:node /app/src/backend/sources/certs ./src/backend/sources/certs
 
 USER node
 

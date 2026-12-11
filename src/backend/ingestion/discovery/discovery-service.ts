@@ -1057,12 +1057,24 @@ export class DiscoveryService {
     const effectiveMaxRetries = runtimeConfig.maxRetries;
     const effectiveRetryBackoffMs = runtimeConfig.retryBackoffMs;
 
-    const adapters = sourceRegistry.getAll();
+    const requestedSourceIds =
+      options.sourceIds && options.sourceIds.length > 0 ? new Set(options.sourceIds) : null;
+    const adapters = sourceRegistry
+      .getAll()
+      .filter((adapter) => !requestedSourceIds || requestedSourceIds.has(adapter.sourceId));
     const executor = getDiscoveryExecutor();
+    const verificationConcurrency = Math.max(
+      1,
+      Math.floor(options.verificationConcurrency ?? DEFAULT_LIVE_VERIFICATION_CONCURRENCY)
+    );
 
-    // Execute all 7 sources independently so one source timing out or failing never stops or blocks others
-    const items: LiveSourceVerificationItem[] = await Promise.all(
-      adapters.map(async (adapter): Promise<LiveSourceVerificationItem> => {
+    // Execute every source independently so one source timing out or failing never stops or blocks
+    // others, but with bounded concurrency: the registry now holds ~100 sources and firing them all
+    // at once overwhelms a remote worker (its own concurrency limit) and a small VPS.
+    const items: LiveSourceVerificationItem[] = await mapWithConcurrency(
+      adapters,
+      verificationConcurrency,
+      async (adapter): Promise<LiveSourceVerificationItem> => {
         const startTime = Date.now();
         const officialDomain = adapter.officialDomains[0] || '';
 
@@ -1566,7 +1578,7 @@ export class DiscoveryService {
               ? `Official source verified end-to-end (${noticesFound} notices, ${validPdfs} valid PDFs)`
               : gateDecision.diagnostic,
         };
-      })
+      }
     );
 
     const passed = items.filter((i) => i.outcome === 'PASS').length;
@@ -2036,6 +2048,25 @@ export class DiscoveryService {
   listRecentRuns(limit = 50): SourceDiscoveryRunEntity[] {
     return this.repos.sourceDiscoveryRuns.listRecent(limit);
   }
+}
+
+const DEFAULT_LIVE_VERIFICATION_CONCURRENCY = 8;
+
+async function mapWithConcurrency<T, R>(
+  items: readonly T[],
+  limit: number,
+  worker: (item: T, index: number) => Promise<R>
+): Promise<R[]> {
+  const results: R[] = new Array(items.length);
+  let next = 0;
+  const runners = Array.from({ length: Math.min(limit, items.length) }, async () => {
+    while (next < items.length) {
+      const index = next++;
+      results[index] = await worker(items[index], index);
+    }
+  });
+  await Promise.all(runners);
+  return results;
 }
 
 let discoveryServiceInstance: DiscoveryService | null = null;

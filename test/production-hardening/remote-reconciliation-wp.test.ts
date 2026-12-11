@@ -328,15 +328,17 @@ describe('Production Hardening: Remote Acquisition E2E (BUG 2), WordPress Readba
         runnerMode: 'REMOTE',
         remoteRunner,
       });
+      // Strict per-source allowlist: downloads must carry their source context (no anonymous host trust).
+      const sscDownload = { sourceId: 'IN-CENTRAL-SSC' };
       await assert.rejects(
-        () => downloader.download(pdfUrl),
+        () => downloader.download(pdfUrl, sscDownload),
         (err: unknown) => err instanceof Error && (err as { code?: string }).code === 'CORRUPT_PDF'
       );
 
       // 5. Remote HTML error page disguised as PDF download MUST be rejected locally
       workerMode = 'HTML_PAYLOAD';
       await assert.rejects(
-        () => downloader.download(pdfUrl),
+        () => downloader.download(pdfUrl, sscDownload),
         (err: unknown) =>
           err instanceof Error &&
           ['NOT_PDF', 'CORRUPT_PDF', 'DOWNLOAD_FAILED'].includes(String((err as { code?: string }).code))

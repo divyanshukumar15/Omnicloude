@@ -12,6 +12,7 @@ import {
   OFFICIAL_SOURCE_DOMAINS,
   getAllowedDomainsForSource,
   getAllOfficialDomains,
+  isHostAllowedForSource,
 } from '../backend/ingestion/discovery/official-domains.ts';
 import {
   RRB_REGIONAL_PROBE_BOARDS,
@@ -551,9 +552,12 @@ export async function validateWorkerOfficialTarget(
       : [];
   const permittedForSource = new Set([...sourceAllowedDomains, ...rrbRegionalDomains]);
 
-  const matchesSourceAllowlist = Array.from(permittedForSource).some(
-    (allowedDomain) => hostname === allowedDomain || hostname.endsWith(`.${allowedDomain}`)
-  );
+  // Registry (Bihar) sources: exact hosts + path prefixes only. Legacy sources keep subdomain matching.
+  const matchesSourceAllowlist = sourceConfig.exactHostsOnly
+    ? isHostAllowedForSource(targetUrl, sourceId)
+    : Array.from(permittedForSource).some(
+        (allowedDomain) => hostname === allowedDomain || hostname.endsWith(`.${allowedDomain}`)
+      );
 
   if (!matchesSourceAllowlist) {
     throw new SecurityViolationError(

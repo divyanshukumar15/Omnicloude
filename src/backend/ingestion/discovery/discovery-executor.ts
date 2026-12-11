@@ -931,7 +931,11 @@ export class DiscoveryExecutor {
               rawNotice.title,
               String(rawNotice.metadata?.rawRowText || '')
             );
-            if (!classification.isRecruitmentRelated) {
+            // Rows from a recruitment-only listing (registry scope recruitment_page) are kept even when the
+            // keyword classifier cannot place them (UNKNOWN); tenders/irrelevant notices are still dropped.
+            const recruitmentOnlyListing =
+              rawNotice.metadata?.listingScope === 'RECRUITMENT_ONLY' && classification.category === 'UNKNOWN';
+            if (!classification.isRecruitmentRelated && !recruitmentOnlyListing) {
               continue; // Filter out tenders, procurement, admin circulars
             }
 

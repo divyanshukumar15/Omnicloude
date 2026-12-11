@@ -32,6 +32,7 @@ import {
 } from '../src/backend/pipeline/index.ts';
 import { SchedulerService } from '../src/backend/scheduler/scheduler-service.ts';
 import { sourceRegistry } from '../src/backend/ingestion/adapters/registry.ts';
+import { OFFICIAL_SOURCE_DOMAINS } from '../src/backend/ingestion/discovery/official-domains.ts';
 import { BaseSourceAdapter } from '../src/backend/ingestion/adapters/base-adapter.ts';
 import type { ISourceAdapter, SourceHealthResult } from '../src/backend/ingestion/adapters/source-adapter.interface.ts';
 import type {
@@ -445,6 +446,18 @@ function createFixtureAdapter(params: {
   notices: DiscoveredNotice[];
   docsByNoticeId: Map<string, DiscoveredDocument[]>;
 }): ISourceAdapter {
+  // Strict per-source allowlist: a fixture source needs its own registered hosts (no prefix fallback).
+  const hosts = new Set<string>([new URL(params.baseUrl).hostname]);
+  for (const docs of params.docsByNoticeId.values()) for (const d of docs) hosts.add(new URL(d.documentUrl).hostname);
+  for (const n of params.notices) hosts.add(new URL(n.noticeUrl).hostname);
+  OFFICIAL_SOURCE_DOMAINS[params.sourceId] = {
+    sourceId: params.sourceId,
+    name: params.name,
+    category: 'CENTRAL',
+    primaryDomains: [...hosts],
+    regionalOrSubdomains: [],
+    allowedCdnsOrStorage: [],
+  };
   return new FixtureSourceAdapter(params);
 }
 
@@ -523,6 +536,7 @@ describe('End-to-End 10-Stage Pipeline Fan-Out, Contracts, OCR & Recovery Tests'
     while (registeredFixtureSources.length > 0) {
       const id = registeredFixtureSources.pop()!;
       sourceRegistry.unregister(id);
+      delete OFFICIAL_SOURCE_DOMAINS[id];
     }
   });
 
@@ -530,6 +544,7 @@ describe('End-to-End 10-Stage Pipeline Fan-Out, Contracts, OCR & Recovery Tests'
     while (registeredFixtureSources.length > 0) {
       const id = registeredFixtureSources.pop()!;
       sourceRegistry.unregister(id);
+      delete OFFICIAL_SOURCE_DOMAINS[id];
     }
     closeDatabase();
     if (originalStorageDir === undefined) delete process.env.DOCUMENT_STORAGE_DIR;

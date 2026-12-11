@@ -3,6 +3,8 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
+import { getBiharSources, listingPriority, splitAllowedHosts } from '../../sources/bihar-registry.ts';
+
 export type EndpointType =
   | 'PRIMARY_LISTING'
   | 'SECONDARY_LISTING'
@@ -101,6 +103,64 @@ export interface SourceEndpointConfig {
   endpointVerificationStatus: EndpointVerificationStatus;
 }
 
+/**
+ * Derives listing endpoints for every Bihar registry source. Status starts UNVERIFIED with no
+ * verification timestamp: only a real fetch+parse (discovery run / verify:sources) marks an endpoint
+ * VERIFIED, and source_health persists the outcome.
+ */
+/** Versions of the custom adapter classes a registry entry may name (kept in sync with those classes). */
+const CUSTOM_ADAPTER_VERSIONS: Record<string, string> = {
+  'custom:BpscSourceAdapter': '2.0.0',
+  'custom:BsscSourceAdapter': '1.3.0',
+};
+
+function registryAdapterVersion(adapter: string): string {
+  return CUSTOM_ADAPTER_VERSIONS[adapter] ?? '1.0.0-registry';
+}
+
+export function buildRegistryEndpoints(): SourceEndpointConfig[] {
+  const out: SourceEndpointConfig[] = [];
+  for (const src of getBiharSources()) {
+    const { hosts } = splitAllowedHosts(src.allowedHosts);
+    src.listings.forEach((l, idx) => {
+      const host = new URL(l.url).hostname;
+      const isJson = l.parser === 'json' || l.parser === 'wp_ajax';
+      const needsBrowser = l.parser === 'postback' || l.parser === 'js';
+      const priority = listingPriority(l, idx);
+      out.push({
+        endpointId: l.id,
+        sourceId: src.id,
+        organization: src.name,
+        officialDomains: hosts,
+        officialDomain: host,
+        endpointType: priority === 1 ? 'PRIMARY_LISTING' : 'SECONDARY_LISTING',
+        url: l.url,
+        endpointUrl: l.url,
+        purpose: `${src.name} ${l.parser} listing (registry)`,
+        expectedResponse: isJson ? 'JSON_API_RESPONSE' : 'HTML_LISTING',
+        paginationSupported: l.parser === 's3waas',
+        detailFlow: 'DIRECT_PDF',
+        documentFlow: 'LISTING_TO_DOCUMENT',
+        active: src.active && !needsBrowser,
+        // The executor and adapters see GET URLs; POST listings are converted by the adapter.
+        httpMethod: 'GET',
+        paginationMethod: l.parser === 's3waas' ? 'NEXT_LINK' : 'NONE',
+        nextPageDetectionMethod: l.parser === 's3waas' ? 's3waas_page_path' : 'none',
+        expectedContentType: isJson ? 'application/json' : 'text/html',
+        detailPageStrategy: 'direct_pdf',
+        documentLinkStrategy: `registry_${l.parser}`,
+        endpointPriority: priority,
+        enabled: !needsBrowser,
+        maxPages: l.maxPages,
+        lastVerifiedAt: null,
+        adapterVersion: registryAdapterVersion(src.adapter),
+        endpointVerificationStatus: 'UNVERIFIED',
+      });
+    });
+  }
+  return out;
+}
+
 export class SourceEndpointRegistry {
   private static instance: SourceEndpointRegistry | null = null;
   private endpoints: Map<string, SourceEndpointConfig> = new Map();
@@ -143,9 +203,9 @@ export class SourceEndpointRegistry {
         documentLinkStrategy: 'extract_pdf_and_doc_anchors',
         endpointPriority: 1,
         enabled: true,
-        lastVerifiedAt: new Date().toISOString(),
+        lastVerifiedAt: null,
         adapterVersion: '1.3.0',
-        endpointVerificationStatus: 'VERIFIED',
+        endpointVerificationStatus: 'UNVERIFIED',
       },
       {
         endpointId: 'ssc-notice-sanction',
@@ -172,9 +232,9 @@ export class SourceEndpointRegistry {
         documentLinkStrategy: 'ssc_api_attachment_pdf',
         endpointPriority: 2,
         enabled: true,
-        lastVerifiedAt: new Date().toISOString(),
+        lastVerifiedAt: null,
         adapterVersion: '1.3.0',
-        endpointVerificationStatus: 'VERIFIED',
+        endpointVerificationStatus: 'UNVERIFIED',
       },
       {
         endpointId: 'ssc-notices-section',
@@ -200,9 +260,9 @@ export class SourceEndpointRegistry {
         documentLinkStrategy: 'extract_pdf_and_doc_anchors',
         endpointPriority: 3,
         enabled: true,
-        lastVerifiedAt: new Date().toISOString(),
+        lastVerifiedAt: null,
         adapterVersion: '1.3.0',
-        endpointVerificationStatus: 'VERIFIED',
+        endpointVerificationStatus: 'UNVERIFIED',
       },
 
       // 2. UPSC
@@ -231,9 +291,9 @@ export class SourceEndpointRegistry {
         endpointPriority: 1,
         maxPages: 1,
         enabled: true,
-        lastVerifiedAt: new Date().toISOString(),
+        lastVerifiedAt: null,
         adapterVersion: '1.3.0',
-        endpointVerificationStatus: 'VERIFIED',
+        endpointVerificationStatus: 'UNVERIFIED',
       },
       {
         endpointId: 'upsc-active-exams',
@@ -260,9 +320,9 @@ export class SourceEndpointRegistry {
         endpointPriority: 2,
         maxPages: 1,
         enabled: true,
-        lastVerifiedAt: new Date().toISOString(),
+        lastVerifiedAt: null,
         adapterVersion: '1.3.0',
-        endpointVerificationStatus: 'VERIFIED',
+        endpointVerificationStatus: 'UNVERIFIED',
       },
       {
         endpointId: 'upsc-recruitment-advt',
@@ -289,9 +349,9 @@ export class SourceEndpointRegistry {
         endpointPriority: 3,
         maxPages: 1,
         enabled: true,
-        lastVerifiedAt: new Date().toISOString(),
+        lastVerifiedAt: null,
         adapterVersion: '1.3.0',
-        endpointVerificationStatus: 'VERIFIED',
+        endpointVerificationStatus: 'UNVERIFIED',
       },
 
       // 3. RRB (Registry-Driven Regional Discovery Strategy across Official Regional Boards)
@@ -318,9 +378,9 @@ export class SourceEndpointRegistry {
         documentLinkStrategy: 'cen_pdf_extraction',
         endpointPriority: 1,
         enabled: true,
-        lastVerifiedAt: new Date().toISOString(),
+        lastVerifiedAt: null,
         adapterVersion: '1.3.0',
-        endpointVerificationStatus: 'VERIFIED',
+        endpointVerificationStatus: 'UNVERIFIED',
       },
       {
         endpointId: 'rrb-cdg-secondary',
@@ -345,9 +405,9 @@ export class SourceEndpointRegistry {
         documentLinkStrategy: 'cen_pdf_extraction',
         endpointPriority: 2,
         enabled: true,
-        lastVerifiedAt: new Date().toISOString(),
+        lastVerifiedAt: null,
         adapterVersion: '1.3.0',
-        endpointVerificationStatus: 'VERIFIED',
+        endpointVerificationStatus: 'UNVERIFIED',
       },
       {
         endpointId: 'rrb-chennai-regional',
@@ -372,9 +432,9 @@ export class SourceEndpointRegistry {
         documentLinkStrategy: 'cen_pdf_extraction',
         endpointPriority: 3,
         enabled: true,
-        lastVerifiedAt: new Date().toISOString(),
+        lastVerifiedAt: null,
         adapterVersion: '1.3.0',
-        endpointVerificationStatus: 'VERIFIED',
+        endpointVerificationStatus: 'UNVERIFIED',
       },
       {
         endpointId: 'rrb-kolkata-regional',
@@ -399,9 +459,9 @@ export class SourceEndpointRegistry {
         documentLinkStrategy: 'cen_pdf_extraction',
         endpointPriority: 4,
         enabled: true,
-        lastVerifiedAt: new Date().toISOString(),
+        lastVerifiedAt: null,
         adapterVersion: '1.3.0',
-        endpointVerificationStatus: 'VERIFIED',
+        endpointVerificationStatus: 'UNVERIFIED',
       },
       {
         endpointId: 'rrb-secunderabad-regional',
@@ -426,175 +486,9 @@ export class SourceEndpointRegistry {
         documentLinkStrategy: 'cen_pdf_extraction',
         endpointPriority: 5,
         enabled: true,
-        lastVerifiedAt: new Date().toISOString(),
+        lastVerifiedAt: null,
         adapterVersion: '1.3.0',
-        endpointVerificationStatus: 'VERIFIED',
-      },
-
-      // 4. BPSC
-      {
-        endpointId: 'bpsc-primary',
-        sourceId: 'IN-BIHAR-BPSC',
-        organization: 'Bihar Public Service Commission (BPSC)',
-        officialDomains: ['bpsc.bihar.gov.in'],
-        officialDomain: 'bpsc.bihar.gov.in',
-        endpointType: 'PRIMARY_LISTING',
-        url: 'https://bpsc.bihar.gov.in/wp-admin/admin-ajax.php?action=fetch_category_data&category=advertisement&subcategory=all&year=all&page=1&post_per_page=50&page_group=home',
-        endpointUrl: 'https://bpsc.bihar.gov.in/wp-admin/admin-ajax.php?action=fetch_category_data&category=advertisement&subcategory=all&year=all&page=1&post_per_page=50&page_group=home',
-        purpose: 'Official BPSC main notice board listing recruitment advertisements and direct PDFs',
-        expectedResponse: 'JSON_API_RESPONSE',
-        paginationSupported: false,
-        detailFlow: 'DIRECT_PDF',
-        documentFlow: 'LISTING_TO_DOCUMENT',
-        active: true,
-        httpMethod: 'GET',
-        paginationMethod: 'NONE',
-        nextPageDetectionMethod: 'none',
-        expectedContentType: 'application/json',
-        detailPageStrategy: 'direct_pdf',
-        documentLinkStrategy: 'bilingual_hindi_english_table',
-        endpointPriority: 1,
-        enabled: true,
-        lastVerifiedAt: new Date().toISOString(),
-        adapterVersion: '2.0.0',
-        endpointVerificationStatus: 'VERIFIED',
-      },
-      {
-        endpointId: 'bpsc-notice-header',
-        sourceId: 'IN-BIHAR-BPSC',
-        organization: 'Bihar Public Service Commission (BPSC)',
-        officialDomains: ['bpsc.bih.nic.in'],
-        officialDomain: 'bpsc.bih.nic.in',
-        endpointType: 'NOTICE_BOARD',
-        url: 'https://bpsc.bih.nic.in/NoticeHeader.htm',
-        endpointUrl: 'https://bpsc.bih.nic.in/NoticeHeader.htm',
-        purpose: 'Official BPSC secondary notice header table frame',
-        expectedResponse: 'HTML_LISTING',
-        paginationSupported: false,
-        detailFlow: 'DIRECT_PDF',
-        documentFlow: 'LISTING_TO_DOCUMENT',
-        active: false,
-        httpMethod: 'GET',
-        paginationMethod: 'NONE',
-        nextPageDetectionMethod: 'none',
-        expectedContentType: 'text/html',
-        detailPageStrategy: 'direct_pdf',
-        documentLinkStrategy: 'bilingual_hindi_english_table',
-        endpointPriority: 2,
-        enabled: false,
-        lastVerifiedAt: new Date().toISOString(),
-        adapterVersion: '1.3.0',
-        endpointVerificationStatus: 'VERIFIED',
-      },
-      {
-        endpointId: 'bpsc-bihar-gov',
-        sourceId: 'IN-BIHAR-BPSC',
-        organization: 'Bihar Public Service Commission (BPSC)',
-        officialDomains: ['bpsc.bihar.gov.in', 'bpsc.bih.nic.in'],
-        officialDomain: 'bpsc.bihar.gov.in',
-        endpointType: 'SECONDARY_LISTING',
-        url: 'https://bpsc.bihar.gov.in',
-        endpointUrl: 'https://bpsc.bihar.gov.in',
-        purpose: 'Official alternate BPSC Bihar state portal mirror',
-        expectedResponse: 'HTML_LISTING',
-        paginationSupported: false,
-        detailFlow: 'DIRECT_PDF',
-        documentFlow: 'LISTING_TO_DOCUMENT',
-        active: true,
-        httpMethod: 'GET',
-        paginationMethod: 'NONE',
-        nextPageDetectionMethod: 'none',
-        expectedContentType: 'text/html',
-        detailPageStrategy: 'direct_pdf',
-        documentLinkStrategy: 'bilingual_hindi_english_table',
-        endpointPriority: 3,
-        enabled: true,
-        lastVerifiedAt: new Date().toISOString(),
-        adapterVersion: '1.3.0',
-        endpointVerificationStatus: 'VERIFIED',
-      },
-
-      // 5. BSSC
-      {
-        endpointId: 'bssc-primary',
-        sourceId: 'IN-BIHAR-BSSC',
-        organization: 'Bihar Staff Selection Commission (BSSC)',
-        officialDomains: ['bssc.bihar.gov.in'],
-        officialDomain: 'bssc.bihar.gov.in',
-        endpointType: 'PRIMARY_LISTING',
-        url: 'https://bssc.bihar.gov.in',
-        endpointUrl: 'https://bssc.bihar.gov.in',
-        purpose: 'Official BSSC portal root',
-        expectedResponse: 'HTML_LISTING',
-        paginationSupported: false,
-        detailFlow: 'DIRECT_PDF',
-        documentFlow: 'LISTING_TO_DOCUMENT',
-        active: true,
-        httpMethod: 'GET',
-        paginationMethod: 'NONE',
-        nextPageDetectionMethod: 'none',
-        expectedContentType: 'text/html',
-        detailPageStrategy: 'direct_pdf',
-        documentLinkStrategy: 'noticeboard_table',
-        endpointPriority: 1,
-        enabled: true,
-        lastVerifiedAt: new Date().toISOString(),
-        adapterVersion: '1.3.0',
-        endpointVerificationStatus: 'VERIFIED',
-      },
-      {
-        endpointId: 'bssc-notice-board',
-        sourceId: 'IN-BIHAR-BSSC',
-        organization: 'Bihar Staff Selection Commission (BSSC)',
-        officialDomains: ['bssc.bihar.gov.in'],
-        officialDomain: 'bssc.bihar.gov.in',
-        endpointType: 'NOTICE_BOARD',
-        url: 'https://bssc.bihar.gov.in/NoticeBoard.htm',
-        endpointUrl: 'https://bssc.bihar.gov.in/NoticeBoard.htm',
-        purpose: 'Official BSSC Soochna Pat (NoticeBoard.htm) listing recruitment notices and PDFs',
-        expectedResponse: 'HTML_LISTING',
-        paginationSupported: false,
-        detailFlow: 'DIRECT_PDF',
-        documentFlow: 'LISTING_TO_DOCUMENT',
-        active: true,
-        httpMethod: 'GET',
-        paginationMethod: 'NONE',
-        nextPageDetectionMethod: 'none',
-        expectedContentType: 'text/html',
-        detailPageStrategy: 'direct_pdf',
-        documentLinkStrategy: 'noticeboard_table',
-        endpointPriority: 2,
-        enabled: true,
-        lastVerifiedAt: new Date().toISOString(),
-        adapterVersion: '1.3.0',
-        endpointVerificationStatus: 'VERIFIED',
-      },
-      {
-        endpointId: 'bssc-bih-nic',
-        sourceId: 'IN-BIHAR-BSSC',
-        organization: 'Bihar Staff Selection Commission (BSSC)',
-        officialDomains: ['bssc.bih.nic.in', 'bssc.bihar.gov.in'],
-        officialDomain: 'bssc.bih.nic.in',
-        endpointType: 'SECONDARY_LISTING',
-        url: 'https://bssc.bih.nic.in',
-        endpointUrl: 'https://bssc.bih.nic.in',
-        purpose: 'Official alternate BSSC NIC portal mirror',
-        expectedResponse: 'HTML_LISTING',
-        paginationSupported: false,
-        detailFlow: 'DIRECT_PDF',
-        documentFlow: 'LISTING_TO_DOCUMENT',
-        active: true,
-        httpMethod: 'GET',
-        paginationMethod: 'NONE',
-        nextPageDetectionMethod: 'none',
-        expectedContentType: 'text/html',
-        detailPageStrategy: 'direct_pdf',
-        documentLinkStrategy: 'noticeboard_table',
-        endpointPriority: 3,
-        enabled: true,
-        lastVerifiedAt: new Date().toISOString(),
-        adapterVersion: '1.3.0',
-        endpointVerificationStatus: 'VERIFIED',
+        endpointVerificationStatus: 'UNVERIFIED',
       },
 
       // 6. UPPSC
@@ -623,9 +517,9 @@ export class SourceEndpointRegistry {
         endpointPriority: 1,
         maxPages: 1,
         enabled: true,
-        lastVerifiedAt: new Date().toISOString(),
+        lastVerifiedAt: null,
         adapterVersion: '1.3.0',
-        endpointVerificationStatus: 'VERIFIED',
+        endpointVerificationStatus: 'UNVERIFIED',
       },
       {
         endpointId: 'uppsc-all-notifications',
@@ -652,9 +546,9 @@ export class SourceEndpointRegistry {
         endpointPriority: 2,
         maxPages: 1,
         enabled: true,
-        lastVerifiedAt: new Date().toISOString(),
+        lastVerifiedAt: null,
         adapterVersion: '1.3.0',
-        endpointVerificationStatus: 'VERIFIED',
+        endpointVerificationStatus: 'UNVERIFIED',
       },
 
       // 7. UPSSSC
@@ -682,9 +576,9 @@ export class SourceEndpointRegistry {
         documentLinkStrategy: 'all_notifications_grid',
         endpointPriority: 1,
         enabled: true,
-        lastVerifiedAt: new Date().toISOString(),
+        lastVerifiedAt: null,
         adapterVersion: '1.3.0',
-        endpointVerificationStatus: 'VERIFIED',
+        endpointVerificationStatus: 'UNVERIFIED',
       },
       {
         endpointId: 'upsssc-all-notifications',
@@ -710,13 +604,16 @@ export class SourceEndpointRegistry {
         documentLinkStrategy: 'all_notifications_grid',
         endpointPriority: 2,
         enabled: true,
-        lastVerifiedAt: new Date().toISOString(),
+        lastVerifiedAt: null,
         adapterVersion: '1.3.0',
-        endpointVerificationStatus: 'VERIFIED',
+        endpointVerificationStatus: 'UNVERIFIED',
       },
     ];
 
     for (const ep of defaultConfigs) {
+      this.endpoints.set(ep.endpointId, ep);
+    }
+    for (const ep of buildRegistryEndpoints()) {
       this.endpoints.set(ep.endpointId, ep);
     }
   }

@@ -40,6 +40,7 @@ import {
 } from '../discovery/http-dispatcher.ts';
 import type { AdapterExecutionStatus } from '../../database/types.ts';
 import { validateTargetUrl, SecurityViolationError } from '../../security/url-security.ts';
+import { dispatcherForUrl } from '../../sources/tls-trust.ts';
 import {
   isOfficialDomain,
   classifyDomainTrust,
@@ -312,9 +313,14 @@ export abstract class BaseSourceAdapter implements ISourceAdapter {
       const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
 
       try {
+        const healthDispatcher = dispatcherForUrl(this.baseUrl, undefined, {
+          requestTimeoutMs: timeoutMs,
+          connectionTimeoutMs: timeoutMs,
+        });
         const res = await fetch(this.baseUrl, {
           method: 'GET',
           signal: controller.signal,
+          ...(healthDispatcher ? { dispatcher: healthDispatcher } : {}),
           headers: {
             'User-Agent':
               'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36 OmniHub-GovJobs/1.1',
@@ -1064,7 +1070,14 @@ export abstract class BaseSourceAdapter implements ISourceAdapter {
             method: postThisHop ? 'POST' : 'GET',
             redirect: 'manual',
             signal: controller.signal,
-            ...(dispatcher ? { dispatcher } : {}),
+            ...((() => {
+              // Per-host bundled intermediate CA for portals with incomplete chains (never global).
+              const hopDispatcher = dispatcherForUrl(currentUrl, dispatcher, {
+                requestTimeoutMs: timeoutMs,
+                connectionTimeoutMs,
+              });
+              return hopDispatcher ? { dispatcher: hopDispatcher } : {};
+            })()),
             ...(postThisHop ? { body: options.formBody ?? '' } : {}),
             headers: {
               'User-Agent':

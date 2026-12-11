@@ -3,6 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
+import { OFFICIAL_SOURCE_DOMAINS } from '../../src/backend/ingestion/discovery/official-domains.ts';
 import { describe, it, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import http from 'node:http';
@@ -288,7 +289,7 @@ describe('Official Acquisition Worker — Real HTTP Integration & Security Suite
     assert.ok(Array.isArray(capJson.securityFeatures) && capJson.securityFeatures.length >= 6);
     assert.equal(typeof capJson.maxResponseSize.maxResponseBytes, 'number');
     assert.equal(typeof capJson.timeoutConfiguration.requestTimeoutMs, 'number');
-    assert.equal(capJson.supportedSources.length, 7);
+    assert.equal(capJson.supportedSources.length, Object.keys(OFFICIAL_SOURCE_DOMAINS).length);
     assert.ok(capJson.rrbRegionalBoardsCount >= 21);
     assert.equal(capJson.securityPolicies.httpsOnly, true);
     assert.equal(capJson.securityPolicies.officialDomainAllowlistEnforced, true);
@@ -718,7 +719,7 @@ describe('Official Acquisition Worker — Real HTTP Integration & Security Suite
 
     const capabilitiesCheck = await realHttpWorkerRunner.getCapabilities(3000);
     assert.equal(capabilitiesCheck.reachable, true);
-    assert.equal(capabilitiesCheck.supportedSourcesCount, 7);
+    assert.equal(capabilitiesCheck.supportedSourcesCount, Object.keys(OFFICIAL_SOURCE_DOMAINS).length);
 
     const executor = getDiscoveryExecutor();
     const remoteExec = await executor.execute('IN-BIHAR-BPSC', {
@@ -807,6 +808,16 @@ describe('Official Acquisition Worker — Real HTTP Integration & Security Suite
       timeoutMs: 3000,
       maxRetries: 0,
       noCache: true,
+      // Only the sources this suite's upstream fixtures serve; registry-driven Bihar sources would hit the real network.
+      sourceIds: [
+        'IN-CENTRAL-UPSC',
+        'IN-CENTRAL-SSC',
+        'IN-CENTRAL-RRB',
+        'IN-BIHAR-BPSC',
+        'IN-BIHAR-BSSC',
+        'IN-UP-UPPSC',
+        'IN-UP-UPSSSC',
+      ],
     });
     const report = buildMachineReadableLiveReport(summary);
     assert.equal(report.REAL_REMOTE_LOCAL_WORKER, 'PROVEN');

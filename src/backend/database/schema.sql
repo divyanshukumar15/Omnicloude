@@ -372,3 +372,22 @@ CREATE INDEX IF NOT EXISTS idx_ocr_cache_lookup ON ocr_page_cache(document_check
 
 
 
+
+-- 17. Source health: per-source discovery outcome history (updated after every discovery run and by
+--     `npm run verify:sources`). Additive table; PRAGMA user_version is unchanged so an older image
+--     can still boot on a database that has it.
+CREATE TABLE IF NOT EXISTS source_health (
+  source_id TEXT PRIMARY KEY,
+  tier INTEGER,
+  status TEXT NOT NULL DEFAULT 'UNKNOWN',
+  last_ok_at TEXT,
+  last_checked_at TEXT,
+  last_error TEXT,
+  last_http_status INTEGER,
+  consecutive_failures INTEGER NOT NULL DEFAULT 0,
+  last_item_count INTEGER,
+  structure_hash TEXT,
+  previous_structure_hash TEXT,
+  backoff_until TEXT,
+  updated_at TEXT NOT NULL
+);

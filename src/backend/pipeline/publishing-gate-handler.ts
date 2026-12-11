@@ -11,7 +11,28 @@ import type {
   StageExecutionResult,
 } from './contracts.ts';
 import { PublishingGate } from '../publishing-gate/publishing-gate.ts';
-import type { PublishingEvaluationTarget } from '../publishing-gate/types.ts';
+import type { ListingEvidence, PublishingEvaluationTarget } from '../publishing-gate/types.ts';
+
+/**
+ * Listing-row evidence carried by the DOCUMENT job (metadata.notice, set at discovery).
+ * Registry adapters store listingAdvtNo / listingClosingDate(+Kind); BPSC/BSSC store advtNo.
+ */
+export function listingEvidenceFromContext(context: PipelineContext): ListingEvidence | null {
+  const notice = context.metadata?.notice as
+    | { rawMetadata?: Record<string, unknown>; metadata?: Record<string, unknown>; notificationNumber?: string; category?: string }
+    | undefined;
+  if (!notice || typeof notice !== 'object') return null;
+  const meta = (notice.rawMetadata ?? notice.metadata ?? {}) as Record<string, unknown>;
+  const str = (v: unknown) => (typeof v === 'string' && v.trim() ? v.trim() : null);
+  const evidence: ListingEvidence = {
+    advertisementNumber: str(meta.listingAdvtNo) ?? str(meta.advtNo) ?? str(notice.notificationNumber),
+    closingDate: str(meta.listingClosingDate),
+    closingDateKind: str(meta.listingClosingDateKind),
+    category: str(notice.category),
+    listingUrl: str(meta.listingUrl),
+  };
+  return evidence.advertisementNumber || evidence.closingDate ? evidence : null;
+}
 
 export interface PublishingGateInput {
   recruitmentId?: string;
@@ -44,7 +65,7 @@ export class PublishingGateStageHandler
 
     try {
       const target = input?.target || recruitmentId!;
-      const result = await PublishingGate.evaluate(target);
+      const result = await PublishingGate.evaluate(target, { listing: listingEvidenceFromContext(context) });
       const output: PublishingGateStageOutput = {
         ...result,
         publishingGateResult: result,

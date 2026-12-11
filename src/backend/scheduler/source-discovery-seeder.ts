@@ -5,7 +5,8 @@
 
 import crypto from 'node:crypto';
 import { logger } from '../config/logger.ts';
-import { getRepositories, isDatabaseInitialized } from '../database/index.ts';
+import { getRepositories, getDatabase, isDatabaseInitialized } from '../database/index.ts';
+import { getBackoffUntil } from '../sources/source-health.ts';
 import type {
   ISourceDiscoveryRunRepository,
   ISourceRepository,
@@ -32,6 +33,24 @@ export interface SourceDiscoverySeederConfig {
   seedIntervalMs: number;
   maxAttempts: number;
   actor: string;
+  /**
+   * Load-spike guard: at most this many SOURCE_DISCOVERY jobs may be active (PENDING/RUNNING/PAUSED)
+   * at once. Due sources beyond the cap are left for the next seed pass (they stay due), so a cold
+   * start with ~100 due sources drains a few at a time instead of queueing everything at once.
+   * 0 disables the cap. Default: env SOURCE_DISCOVERY_MAX_ACTIVE or 4.
+   */
+  maxActiveDiscoveryJobs: number;
+}
+
+export const DEFAULT_MAX_ACTIVE_DISCOVERY_JOBS = 4;
+
+function resolveDefaultMaxActiveDiscoveryJobs(): number {
+  const raw = process.env.SOURCE_DISCOVERY_MAX_ACTIVE;
+  if (raw !== undefined && raw.trim() !== '') {
+    const parsed = Number(raw);
+    if (Number.isFinite(parsed) && parsed >= 0) return Math.floor(parsed);
+  }
+  return DEFAULT_MAX_ACTIVE_DISCOVERY_JOBS;
 }
 
 export interface SourceDiscoverySeederDependencies {
@@ -39,6 +58,8 @@ export interface SourceDiscoverySeederDependencies {
   sourceRepo?: ISourceRepository;
   discoveryRunRepo?: ISourceDiscoveryRunRepository;
   auditService?: AuditService;
+  /** Returns ISO time a source is backed off until (source_health), or null. */
+  backoffLookup?: (sourceId: string, nowMs: number) => string | null;
   config?: Partial<SourceDiscoverySeederConfig>;
   nowFn?: () => number;
   onJobsQueued?: (queuedCount: number) => void;
@@ -49,7 +70,8 @@ export type SourceDiscoverySeedOutcome =
   | 'SKIPPED_ACTIVE_JOB'
   | 'SKIPPED_RETRYABLE_FAILED_JOB'
   | 'SKIPPED_INTERVAL_NOT_ELAPSED'
-  | 'SKIPPED_DEDUPED';
+  | 'SKIPPED_DEDUPED'
+  | 'DEFERRED_CONCURRENCY_CAP';
 
 export interface SourceDiscoverySeedDecision {
   sourceId: string;
@@ -67,6 +89,8 @@ export interface SourceDiscoverySeedPassResult {
   evaluatedSources: number;
   queuedCount: number;
   duplicatePreventedCount: number;
+  /** Due sources left for a later pass because the active-discovery cap was reached. */
+  deferredCount?: number;
   decisions: SourceDiscoverySeedDecision[];
   error: string | null;
 }
@@ -105,6 +129,7 @@ export class SourceDiscoverySeeder {
   private readonly explicitSourceRepo?: ISourceRepository;
   private readonly explicitDiscoveryRunRepo?: ISourceDiscoveryRunRepository;
   private readonly explicitAuditService?: AuditService;
+  private readonly explicitBackoffLookup?: (sourceId: string, nowMs: number) => string | null;
   private readonly config: SourceDiscoverySeederConfig;
   private readonly nowFn: () => number;
   private readonly onJobsQueued?: (queuedCount: number) => void;
@@ -124,6 +149,7 @@ export class SourceDiscoverySeeder {
     this.explicitSourceRepo = deps.sourceRepo;
     this.explicitDiscoveryRunRepo = deps.discoveryRunRepo;
     this.explicitAuditService = deps.auditService;
+    this.explicitBackoffLookup = deps.backoffLookup;
     this.nowFn = deps.nowFn ?? (() => Date.now());
     this.onJobsQueued = deps.onJobsQueued;
 
@@ -135,7 +161,21 @@ export class SourceDiscoverySeeder {
       seedIntervalMs: safeIntervalMs,
       maxAttempts: Math.max(1, Math.floor(deps.config?.maxAttempts ?? 3)),
       actor: deps.config?.actor ?? 'SOURCE_DISCOVERY_SEEDER',
+      maxActiveDiscoveryJobs: Math.max(
+        0,
+        Math.floor(deps.config?.maxActiveDiscoveryJobs ?? resolveDefaultMaxActiveDiscoveryJobs())
+      ),
     };
+  }
+
+  private lookupBackoff(sourceId: string, nowMs: number): string | null {
+    if (this.explicitBackoffLookup) return this.explicitBackoffLookup(sourceId, nowMs);
+    if (this.explicitSourceRepo) return null; // injected test repos: no shared DB health table
+    try {
+      return getBackoffUntil(getDatabase(), sourceId, nowMs);
+    } catch {
+      return null;
+    }
   }
 
   private getJobServiceInstance(): JobService {
@@ -181,6 +221,7 @@ export class SourceDiscoverySeeder {
     logger.info('Starting automatic source discovery seeder', {
       seedIntervalMs: this.config.seedIntervalMs,
       maxAttempts: this.config.maxAttempts,
+      maxActiveDiscoveryJobs: this.config.maxActiveDiscoveryJobs,
     });
 
     // Run an immediate initial pass so due sources are queued without waiting a full interval
@@ -294,21 +335,37 @@ export class SourceDiscoverySeeder {
 
       this.lastSeedAt = nowIso;
 
+      // Load-spike guard: count SOURCE_DISCOVERY jobs already in flight across all sources.
+      const cap = this.config.maxActiveDiscoveryJobs;
+      let inFlight = 0;
+      if (cap > 0) {
+        for (const source of activeSources) {
+          const jobs = jobService.listJobsByTarget('SOURCE', source.id, undefined, 20);
+          if (jobs.some((job) => ACTIVE_JOB_STATUSES.has(job.status))) inFlight += 1;
+        }
+      }
+      let passDeferred = 0;
+
       for (const source of activeSources) {
         if (this.stopping) {
           break;
         }
 
+        const capReached = cap > 0 && inFlight >= cap;
         const decision = this.evaluateAndSeedSource(
           source,
           nowMs,
           nowIso,
           jobService,
-          discoveryRunRepo
+          discoveryRunRepo,
+          capReached
         );
         decisions.push(decision);
 
-        if (decision.outcome === 'QUEUED') {
+        if (decision.outcome === 'DEFERRED_CONCURRENCY_CAP') {
+          passDeferred += 1;
+        } else if (decision.outcome === 'QUEUED') {
+          inFlight += 1;
           passQueued += 1;
           this.queuedCount += 1;
         } else if (
@@ -327,11 +384,20 @@ export class SourceDiscoverySeeder {
         this.onJobsQueued?.(passQueued);
       }
 
+      if (passDeferred > 0) {
+        logger.info('Source discovery seeding deferred due sources (active discovery cap reached)', {
+          queuedThisPass: passQueued,
+          deferredCount: passDeferred,
+          maxActiveDiscoveryJobs: cap,
+        });
+      }
+
       return {
         seededAt: nowIso,
         evaluatedSources: activeSources.length,
         queuedCount: passQueued,
         duplicatePreventedCount: passDuplicatePrevented,
+        deferredCount: passDeferred,
         decisions,
         error: null,
       };
@@ -356,7 +422,8 @@ export class SourceDiscoverySeeder {
     nowMs: number,
     nowIso: string,
     jobService: JobService,
-    discoveryRunRepo: ISourceDiscoveryRunRepository
+    discoveryRunRepo: ISourceDiscoveryRunRepository,
+    capReached = false
   ): SourceDiscoverySeedDecision {
     const intervalMinutes = resolveIntervalMinutes(source);
     const intervalMs = intervalMinutes * 60_000;
@@ -393,6 +460,21 @@ export class SourceDiscoverySeeder {
       };
     }
 
+    // 1b. Source-health backoff (tier-3 sources failing repeatedly are polled less often)
+    const backoffUntil = this.lookupBackoff(source.id, nowMs);
+    if (backoffUntil) {
+      return {
+        sourceId: source.id,
+        sourceName: source.name,
+        checkIntervalMinutes: intervalMinutes,
+        outcome: 'SKIPPED_INTERVAL_NOT_ELAPSED',
+        jobId: null,
+        dedupeKey: null,
+        nextDueAt: backoffUntil,
+        reason: `Source health backoff after repeated failures (until ${backoffUntil})`,
+      };
+    }
+
     // 2. Compute durable due time from source_discovery_runs and terminal SOURCE jobs
     const nextDueMs = this.computeSourceNextDueMs(
       source.id,
@@ -412,6 +494,20 @@ export class SourceDiscoverySeeder {
         dedupeKey: null,
         nextDueAt: new Date(nextDueMs).toISOString(),
         reason: `Source discovery interval (${intervalMinutes}m) has not elapsed yet`,
+      };
+    }
+
+    // 2b. Due, but the active-discovery cap is full: leave it due for a later pass.
+    if (capReached) {
+      return {
+        sourceId: source.id,
+        sourceName: source.name,
+        checkIntervalMinutes: intervalMinutes,
+        outcome: 'DEFERRED_CONCURRENCY_CAP',
+        jobId: null,
+        dedupeKey: null,
+        nextDueAt: new Date(nowMs).toISOString(),
+        reason: `Due, deferred: ${this.config.maxActiveDiscoveryJobs} source discovery jobs already active`,
       };
     }
 

@@ -3,10 +3,13 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
+import type { ISourceAdapter } from '../../src/backend/ingestion/adapters/source-adapter.interface.ts';
 import { describe, it, before, after, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { initDatabase, closeDatabase, getRepositories } from '../../src/backend/database/index.ts';
 import { sourceRegistry } from '../../src/backend/ingestion/adapters/registry.ts';
+// After the registry import: config-driven.adapter -> base-adapter has an import cycle through registry.
+import { ConfigDrivenSourceAdapter } from '../../src/backend/ingestion/adapters/generic/config-driven.adapter.ts';
 import {
   isOfficialDomain,
   classifyDomainTrust,
@@ -100,7 +103,18 @@ const BPSC_AJAX_LISTING_JSON = JSON.stringify({
 const EXPECTED_ADAPTER_VERSION = (sourceId: string): string => (sourceId === 'IN-BIHAR-BPSC' ? '2.0.0' : '1.3.0');
 
 describe('Real Live Discovery Hardening — Production-Grade Source Adapters', () => {
+  // This suite covers the 7 hand-written adapters (central, UP, BPSC, BSSC) against their snapshot
+  // fixtures. Registry-driven (config) Bihar adapters are covered by test/sources/*; detach them here so
+  // whole-registry runs (live verification, discoverAll) stay on fixture-backed sources only.
+  const detachedRegistryAdapters: ISourceAdapter[] = [];
+
   before(() => {
+    for (const adapter of sourceRegistry.getAll()) {
+      if (adapter instanceof ConfigDrivenSourceAdapter) {
+        detachedRegistryAdapters.push(adapter);
+        sourceRegistry.unregister(adapter.sourceId);
+      }
+    }
     initDatabase({ path: ':memory:', forceNew: true });
     const repos = getRepositories();
     const allAdapters = sourceRegistry.getAll();
@@ -121,6 +135,7 @@ describe('Real Live Discovery Hardening — Production-Grade Source Adapters', (
 
   after(() => {
     closeDatabase();
+    for (const adapter of detachedRegistryAdapters) sourceRegistry.register(adapter);
   });
 
   beforeEach(() => {
@@ -1779,7 +1794,7 @@ Official Website: https://upsc.gov.in
               headers: { 'content-type': 'application/pdf' },
             });
           }
-          if (url.includes('ssc.gov.in')) {
+          if (url.includes('ssc.gov.in') && !url.includes('upsssc.gov.in')) {
             return new Response(SSC_SNAPSHOTS.normalListing, {
               status: 200,
               headers: { 'content-type': 'text/html; charset=utf-8' },
@@ -1882,7 +1897,7 @@ Official Website: https://upsc.gov.in
               headers: { 'content-type': 'application/pdf' },
             });
           }
-          if (url.includes('ssc.gov.in')) {
+          if (url.includes('ssc.gov.in') && !url.includes('upsssc.gov.in')) {
             return new Response(SSC_SNAPSHOTS.normalListing, {
               status: 200,
               headers: { 'content-type': 'text/html' },
@@ -2161,7 +2176,7 @@ Official Website: https://upsc.gov.in
               headers: { 'content-type': 'application/pdf' },
             });
           }
-          if (url.includes('ssc.gov.in')) {
+          if (url.includes('ssc.gov.in') && !url.includes('upsssc.gov.in')) {
             return new Response(SSC_SNAPSHOTS.normalListing, {
               status: 200,
               headers: { 'content-type': 'text/html' },
@@ -2177,6 +2192,12 @@ Official Website: https://upsc.gov.in
             return new Response(RRB_SNAPSHOTS.normalListing, {
               status: 200,
               headers: { 'content-type': 'text/html' },
+            });
+          }
+          if (url.includes('bpsc.bihar.gov.in/wp-admin/admin-ajax.php')) {
+            return new Response(BPSC_AJAX_LISTING_JSON, {
+              status: 200,
+              headers: { 'content-type': 'application/json; charset=utf-8' },
             });
           }
           if (url.includes('bpsc.bih.nic.in')) {
@@ -2505,7 +2526,7 @@ Official Website: https://upsc.gov.in
               headers: { 'content-type': 'application/pdf' },
             });
           }
-          if (url.includes('ssc.gov.in')) {
+          if (url.includes('ssc.gov.in') && !url.includes('upsssc.gov.in')) {
             return new Response(SSC_SNAPSHOTS.normalListing, {
               status: 200,
               headers: { 'content-type': 'text/html' },
@@ -3314,6 +3335,12 @@ Official Website: https://upsc.gov.in
             return new Response(RRB_SNAPSHOTS.normalListing, {
               status: 200,
               headers: { 'content-type': 'text/html' },
+            });
+          }
+          if (url.includes('bpsc.bihar.gov.in/wp-admin/admin-ajax.php')) {
+            return new Response(BPSC_AJAX_LISTING_JSON, {
+              status: 200,
+              headers: { 'content-type': 'application/json; charset=utf-8' },
             });
           }
           if (url.includes('bpsc.bih.nic.in')) {
@@ -4285,7 +4312,7 @@ Official Website: https://upsc.gov.in
               headers: { 'content-type': 'application/pdf' },
             });
           }
-          if (url.includes('ssc.gov.in')) {
+          if (url.includes('ssc.gov.in') && !url.includes('upsssc.gov.in')) {
             return new Response(SSC_SNAPSHOTS.normalListing, {
               status: 200,
               headers: { 'content-type': 'text/html' },
@@ -4307,6 +4334,12 @@ Official Website: https://upsc.gov.in
             return new Response(RRB_SNAPSHOTS.normalListing, {
               status: 200,
               headers: { 'content-type': 'text/html' },
+            });
+          }
+          if (url.includes('bpsc.bihar.gov.in/wp-admin/admin-ajax.php')) {
+            return new Response(BPSC_AJAX_LISTING_JSON, {
+              status: 200,
+              headers: { 'content-type': 'application/json; charset=utf-8' },
             });
           }
           if (url.includes('bpsc.bih.nic.in')) {

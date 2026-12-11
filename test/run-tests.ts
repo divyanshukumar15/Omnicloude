@@ -20,6 +20,8 @@ const testFiles = [
   path.resolve(import.meta.dirname, 'deduplication/deduplication.test.ts'),
   path.resolve(import.meta.dirname, 'publishing-gate/publishing-gate.test.ts'),
   path.resolve(import.meta.dirname, 'discovery/source-adapters.test.ts'),
+  path.resolve(import.meta.dirname, 'sources/registry-parsers.test.ts'),
+  path.resolve(import.meta.dirname, 'sources/registry-and-gate.test.ts'),
   path.resolve(import.meta.dirname, 'worker/official-acquisition-worker.test.ts'),
   path.resolve(import.meta.dirname, 'wordpress/wordpress-publish.test.ts'),
   path.resolve(import.meta.dirname, 'wordpress/ocr-fallback-idempotent-publish.test.ts'),

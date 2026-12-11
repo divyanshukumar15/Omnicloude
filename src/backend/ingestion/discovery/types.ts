@@ -387,6 +387,10 @@ export interface DiscoveryOptions {
   acquisitionRunner?: OfficialAcquisitionRunner;
   remoteRunner?: OfficialAcquisitionRunner;
   scanAllRegionalEndpoints?: boolean;
+  /** Live verification only: restrict the run to these source ids (default: every registered source). */
+  sourceIds?: string[];
+  /** Live verification only: how many sources run at once (default 8). */
+  verificationConcurrency?: number;
 }
 
 export interface DiscoveryLimits {

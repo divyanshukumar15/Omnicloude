@@ -3,6 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
+import { sourceRegistry } from '../../src/backend/ingestion/adapters/registry.ts';
 import { describe, it, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import http from 'node:http';
@@ -88,7 +89,8 @@ describe('Operations API, Manual Retry & Dependency Readiness Tests', () => {
     };
 
     assert.equal(data.success, true);
-    assert.equal(data.sources.length, 7);
+    assert.equal(data.sources.length, sourceRegistry.getAll().length);
+    assert.ok(data.sources.length >= 7);
     assert.ok(data.dependencies.remoteWorker);
     assert.ok(data.dependencies.wordPress);
     assert.ok(data.dependencies.ocr);

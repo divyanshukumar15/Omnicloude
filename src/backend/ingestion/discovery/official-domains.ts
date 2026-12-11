@@ -5,6 +5,7 @@
 
 import { URL } from 'node:url';
 import type { DomainTrustCategory } from '../adapters/source-adapter.interface.ts';
+import { getBiharSources, splitAllowedHosts } from '../../sources/bihar-registry.ts';
 
 /**
  * Strict Official Government Source Domain Registry.
@@ -20,6 +21,15 @@ export interface SourceDomainConfig {
   primaryDomains: string[];
   regionalOrSubdomains: string[];
   allowedCdnsOrStorage: string[];
+  /**
+   * Registry-driven sources match hosts EXACTLY (no implicit subdomains). Legacy hand-written
+   * entries (central/UP) keep subdomain matching.
+   */
+  exactHostsOnly?: boolean;
+  /** Optional per-host path prefixes: a URL on that host must start with one of them. */
+  pathPrefixes?: Record<string, string[]>;
+  /** Application portals (never accepted as listing/document hosts). */
+  applicationHosts?: string[];
 }
 
 export const OFFICIAL_SOURCE_DOMAINS: Record<string, SourceDomainConfig> = {
@@ -90,22 +100,6 @@ export const OFFICIAL_SOURCE_DOMAINS: Record<string, SourceDomainConfig> = {
       'railnet.gov.in',
     ],
   },
-  'IN-BIHAR-BPSC': {
-    sourceId: 'IN-BIHAR-BPSC',
-    name: 'Bihar Public Service Commission',
-    category: 'STATE_BIHAR',
-    primaryDomains: ['bpsc.bih.nic.in', 'bpsc.bihar.gov.in'],
-    regionalOrSubdomains: [],
-    allowedCdnsOrStorage: ['bpsc.bih.nic.in', 'bpsc.bihar.gov.in'],
-  },
-  'IN-BIHAR-BSSC': {
-    sourceId: 'IN-BIHAR-BSSC',
-    name: 'Bihar Staff Selection Commission',
-    category: 'STATE_BIHAR',
-    primaryDomains: ['bssc.bihar.gov.in', 'bssc.bih.nic.in'],
-    regionalOrSubdomains: [],
-    allowedCdnsOrStorage: ['bssc.bihar.gov.in', 'bssc.bih.nic.in'],
-  },
   'IN-UP-UPPSC': {
     sourceId: 'IN-UP-UPPSC',
     name: 'Uttar Pradesh Public Service Commission',
@@ -124,11 +118,21 @@ export const OFFICIAL_SOURCE_DOMAINS: Record<string, SourceDomainConfig> = {
   },
 };
 
-/**
- * Universal trusted Indian Government suffixes.
- * Official government websites in India terminate in `.gov.in` or `.nic.in`.
- */
-const TRUSTED_GOV_SUFFIXES = ['.gov.in', '.nic.in'];
+// Bihar sources come from the data-driven registry (src/backend/sources/bihar-sources.json).
+for (const src of getBiharSources()) {
+  const { hosts, pathPrefixes } = splitAllowedHosts(src.allowedHosts);
+  OFFICIAL_SOURCE_DOMAINS[src.id] = {
+    sourceId: src.id,
+    name: src.name,
+    category: 'STATE_BIHAR',
+    primaryDomains: hosts,
+    regionalOrSubdomains: [],
+    allowedCdnsOrStorage: [],
+    exactHostsOnly: true,
+    pathPrefixes,
+    applicationHosts: src.applicationHosts ?? [],
+  };
+}
 
 /**
  * Known third-party aggregator domains to unconditionally reject.
@@ -186,6 +190,46 @@ export function getAllOfficialDomains(): string[] {
   return Array.from(all);
 }
 
+function matchesSourceConfig(config: SourceDomainConfig, hostname: string, pathname: string): boolean {
+  if (config.applicationHosts?.includes(hostname)) return false;
+  const domains = [
+    ...config.primaryDomains,
+    ...config.regionalOrSubdomains,
+    ...config.allowedCdnsOrStorage,
+  ].map((d) => d.toLowerCase());
+  const hostOk = config.exactHostsOnly
+    ? domains.includes(hostname)
+    : domains.some((d) => hostname === d || hostname.endsWith(`.${d}`));
+  if (!hostOk) return false;
+  const prefixes = config.pathPrefixes?.[hostname];
+  if (prefixes && prefixes.length > 0) {
+    let decoded = pathname;
+    try {
+      decoded = decodeURIComponent(pathname);
+    } catch {
+      return false;
+    }
+    if (decoded.includes('/../') || decoded.includes('/./')) return false;
+    return prefixes.some((p) => pathname.startsWith(p));
+  }
+  return true;
+}
+
+/**
+ * Returns the source's exact allowlist (hosts + path prefixes) for strict checks outside this module.
+ */
+export function isHostAllowedForSource(targetUrl: string, sourceId: string): boolean {
+  const config = OFFICIAL_SOURCE_DOMAINS[sourceId];
+  if (!config) return false;
+  try {
+    const u = new URL(targetUrl);
+    if (u.protocol !== 'https:' && u.protocol !== 'http:') return false;
+    return matchesSourceConfig(config, u.hostname.toLowerCase(), u.pathname);
+  } catch {
+    return false;
+  }
+}
+
 /**
  * Classifies domain trust into OFFICIAL_DOMAIN, NON_OFFICIAL_DOMAIN, or UNKNOWN_DOMAIN.
  */
@@ -234,37 +278,34 @@ export function classifyDomainTrust(
       };
     }
 
-    // If sourceId is provided, check source-specific domains first -> OFFICIAL_DOMAIN
-    if (sourceId && OFFICIAL_SOURCE_DOMAINS[sourceId]) {
-      const allowedDomains = getAllowedDomainsForSource(sourceId).map(d => d.toLowerCase());
-      const isDirectMatch = allowedDomains.some(
-        d => hostname === d || hostname.endsWith(`.${d}`)
-      );
-      if (isDirectMatch) {
+    // STRICT per-source allowlist: when a sourceId is given, ONLY that source's hosts are official.
+    // There is no fallback to other sources' domains or to any *.gov.in / *.nic.in host.
+    if (sourceId) {
+      const config = OFFICIAL_SOURCE_DOMAINS[sourceId];
+      if (!config) {
         return {
-          category: 'OFFICIAL_DOMAIN',
-          isOfficial: true,
+          category: 'UNKNOWN_DOMAIN',
+          isOfficial: false,
           domain: hostname,
+          reason: `Source '${sourceId}' is not registered; no host is allowed for it`,
         };
       }
-    }
-
-    // Check all registered official domains across all 7 sources -> OFFICIAL_DOMAIN
-    const allRegistered = getAllOfficialDomains();
-    const matchesAnyOfficial = allRegistered.some(
-      d => hostname === d || hostname.endsWith(`.${d}`)
-    );
-    if (matchesAnyOfficial) {
+      if (matchesSourceConfig(config, hostname, parsed.pathname)) {
+        return { category: 'OFFICIAL_DOMAIN', isOfficial: true, domain: hostname };
+      }
       return {
-        category: 'OFFICIAL_DOMAIN',
-        isOfficial: true,
+        category: 'NON_OFFICIAL_DOMAIN',
+        isOfficial: false,
         domain: hostname,
+        reason: `Host ${hostname}${config.pathPrefixes?.[hostname] ? parsed.pathname : ''} is not on the allowlist of ${sourceId}`,
       };
     }
 
-    // Generic .gov.in or .nic.in official Indian government suffix -> OFFICIAL_DOMAIN
-    const isGovSuffix = TRUSTED_GOV_SUFFIXES.some(suffix => hostname.endsWith(suffix));
-    if (isGovSuffix) {
+    // No source context: accept only hosts registered for SOME source (still no generic suffix trust).
+    const matchesAnyOfficial = Object.values(OFFICIAL_SOURCE_DOMAINS).some((cfg) =>
+      matchesSourceConfig(cfg, hostname, parsed.pathname)
+    );
+    if (matchesAnyOfficial) {
       return {
         category: 'OFFICIAL_DOMAIN',
         isOfficial: true,
