@@ -124,9 +124,18 @@ export function computeCanonicalRecruitmentIdentity(params: {
   };
 }
 
-function parseNumericToken(raw: string): number {
-  return parseInt(raw.replace(/,/g, ''), 10);
+/** Converts Devanagari digits (०-९) to ASCII so Hindi notices parse like English ones. */
+export function toAsciiDigits(raw: string): string {
+  return raw.replace(/[\u0966-\u096F]/g, (d) => String(d.charCodeAt(0) - 0x0966));
 }
+
+function parseNumericToken(raw: string): number {
+  return parseInt(toAsciiDigits(raw).replace(/,/g, ''), 10);
+}
+
+const D = '[0-9\\u0966-\\u096F]';
+// Words that commonly sit between a date label and the date itself ("Last date: दिनांक 15.01.2026", "on or before 15th Jan 2026").
+const DATE_FILLER = `[\\s:\\-–—.]*(?:(?:दिनांक|दिनांकः|तिथि|date|dt\\.?|is|on\\s+or\\s+before|till|up\\s*to|upto|by)[\\s:\\-–—.,]*){0,3}`;
 
 /**
  * Stateless, concurrency-safe structured extraction service.
@@ -530,6 +539,10 @@ export class StructuredExtractionService {
           /(?:कुल\s+)?(?:पद|रिक्तियां|रिक्तियों\s+की\s+संख्या)\s*[:\-]?\s*(-?\d{1,3}(?:,\d{2,3})+|-?\d{1,6})/u,
           /(-?\d{1,3}(?:,\d{2,3})+|-?\d{1,6})\s+(?:tentative\s+)?vacancies/i,
           /(-?\d{1,3}(?:,\d{2,3})+|-?\d{1,6})\s+पदों/u,
+          /(?:total\s+)?(?:no\.?|number)\s+of\s+(?:posts?|vacanc(?:ies|y))\s*[:\-–]?\s*([0-9\u0966-\u096F]{1,3}(?:,[0-9]{2,3})+|[0-9\u0966-\u096F]{1,6})/iu,
+          /total\s+posts?\s*[:\-–]?\s*([0-9\u0966-\u096F]{1,6})/iu,
+          /(?:कुल\s+)?(?:रिक्त\s+)?पदों\s+की\s+(?:कुल\s+)?संख्या\s*[:\-–]?\s*([0-9\u0966-\u096F]{1,6})/u,
+          /(?:कुल\s+)?(?:रिक्त\s+)?पद\s*(?:संख्या|सं0|सं\.)\s*[:\-–]?\s*([0-9\u0966-\u096F]{1,6})/u,
         ];
 
         for (const pattern of vacancyPatterns) {
@@ -589,19 +602,19 @@ export class StructuredExtractionService {
 
       // Important Calendar Dates (Start, Last, Correction, Exam, Admit Card, Result)
       const dateToken =
-        '([0-3]?[0-9][\\/\\-\\.][0-1]?[0-9][\\/\\-\\.]\\d{4}|[0-3]?[0-9]\\s+[A-Za-z\\u0900-\\u097F]+\\s+\\d{4})';
+        `(${D}{1,2}[\\/\\-\\.]${D}{1,2}[\\/\\-\\.]${D}{4}|${D}{1,2}(?:st|nd|rd|th)?\\s+[A-Za-z\\u0900-\\u0965]+,?\\s+${D}{4}|[A-Za-z]{3,9}\\.?\\s+${D}{1,2}(?:st|nd|rd|th)?,?\\s+${D}{4})`;
       const dateSnippets = [
         {
           target: 'application_start_date' as const,
           regex: new RegExp(
-            `(?:dates? for submission of (?:online )?applications?|online application starts?|commencement of online application|application start date|आवेदन\\s+प्रारंभ\\s+तिथि|ऑनलाइन\\s+आवेदन\\s+प्रारंभ)\\s*[:\\-]?\\s*${dateToken}`,
+            `(?:dates? for submission of (?:online )?applications?|online application starts?|commencement of online application|application start date|आवेदन\\s+प्रारंभ\\s+तिथि|ऑनलाइन\\s+आवेदन\\s+प्रारंभ|(?:online\\s+)?application\\s+(?:start(?:ing)?|opening|commencement)\\s+date|start(?:ing)?\\s+date(?:\\s+(?:of|for)\\s+(?:online\\s+)?(?:application|apply|registration)s?)?|opening\\s+date|date\\s+of\\s+commencement(?:\\s+of\\s+(?:online\\s+)?(?:application|registration)s?)?|(?:ऑनलाइन\\s+)?आवेदन\\s+(?:करने\\s+)?(?:की\\s+)?(?:प्रारंभिक|प्रारंभ|प्रारम्भ|आरंभ)(?:\\s+होने)?(?:\\s+की)?\\s+तिथि|प्रारंभ\\s+तिथि)${DATE_FILLER}${dateToken}`,
             'iu'
           ),
         },
         {
           target: 'application_last_date' as const,
           regex: new RegExp(
-            `(?:last date[\\s\\S]{0,140}?(?:extended (?:till|to|up to)|बढ़ाकर)|extended (?:till|to|up to)|last date (?:and time )?for (?:receipt|submission) of (?:online )?applications?|application last date|closing date|अंतिम\\s+तिथि)\\s*[:\\-]?\\s*${dateToken}`,
+            `(?:last date[\\s\\S]{0,140}?(?:extended (?:till|to|up to)|बढ़ाकर)|extended (?:till|to|up to)|last date (?:and time )?for (?:receipt|submission) of (?:online )?applications?|application last date|closing date|due date|last\\s+date(?:\\s+(?:of|for|to)\\s+(?:online\\s+)?(?:application|apply(?:ing)?|submission|registration|receipt)s?)?|(?:आवेदन\\s+(?:करने\\s+|प्राप्ति\\s+)?की\\s+)?(?:अंतिम|अन्तिम)\\s+(?:तिथि|तारीख))${DATE_FILLER}${dateToken}`,
             'iu'
           ),
         },
@@ -639,7 +652,7 @@ export class StructuredExtractionService {
         if (fields[ds.target].state === 'MISSING') {
           const match = text.match(ds.regex);
           if (match && match[1]) {
-            const rawDate = match[1].trim();
+            const rawDate = toAsciiDigits(match[1].trim()).replace(/(\d)(st|nd|rd|th)\b/i, '$1').replace(/,/g, '');
             const validation = DateValidator.parseAndValidate(rawDate);
 
             if (validation.isValid && validation.isoDate) {
@@ -714,9 +727,20 @@ export class StructuredExtractionService {
 
       // Age Limits (range or separate min/max in English & Hindi)
       if (fields.age_min.state === 'MISSING' || fields.age_max.state === 'MISSING') {
-        const ageMatch = text.match(
-          /(?:age\s+limit|आयु\s+सीमा)\s*[:\-]?\s*(\d{2})\s*(?:to|से|-|–)\s*(\d{2})\s*(?:years|वर्ष)?/iu
-        );
+        const rawAge =
+          text.match(
+            /(?:age\s+limit|आयु\s+सीमा|उम्र\s+सीमा)\s*[:\-–]?\s*(?:(?:minimum|न्यूनतम)\s*)?([0-9\u0966-\u096F]{2})\s*(?:years?|yrs?\.?|वर्ष)?\s*(?:to|से|-|–|and|एवं)\s*(?:(?:maximum|अधिकतम)\s*)?([0-9\u0966-\u096F]{2})\s*(?:years|वर्ष)?/iu
+          ) ||
+          text.match(
+            /(?:\bage\b|आयु|उम्र)[^\n]{0,60}?([0-9\u0966-\u096F]{2})\s*(?:years?|yrs?\.?|वर्ष)?\s*(?:to|से|-|–)\s*([0-9\u0966-\u096F]{2})\s*(?:years?|yrs?\.?|वर्ष)/iu
+          );
+        const ageMatch =
+          rawAge &&
+          (() => {
+            const lo = parseInt(toAsciiDigits(rawAge[1]), 10);
+            const hi = parseInt(toAsciiDigits(rawAge[2]), 10);
+            return lo >= 14 && hi <= 70 && lo < hi ? ([rawAge[0], String(lo), String(hi)] as unknown as RegExpMatchArray) : null;
+          })();
         if (ageMatch) {
           fields.age_min = {
             value: parseInt(ageMatch[1], 10),
@@ -732,10 +756,10 @@ export class StructuredExtractionService {
           };
         } else {
           if (fields.age_min.state === 'MISSING') {
-            const minMatch = text.match(/(?:minimum\s+age|न्यूनतम\s+आयु)\s*[:\-]?\s*(\d{2})\s*(?:years|वर्ष)?/iu);
+            const minMatch = text.match(/(?:minimum\s+age(?:\s+limit)?|न्यूनतम\s+(?:आयु|उम्र)(?:\s+सीमा)?)\s*[:\-–]?\s*([0-9\u0966-\u096F]{2})\s*(?:years|वर्ष)?/iu);
             if (minMatch) {
               fields.age_min = {
-                value: parseInt(minMatch[1], 10),
+                value: parseInt(toAsciiDigits(minMatch[1]), 10),
                 state: 'EXTRACTED',
                 confidence: 0.9,
                 evidence: this.createEvidence(documentId, pNum, 'age_min', minMatch[0], 'DIRECT_TEXT', false, ctx),
@@ -743,10 +767,10 @@ export class StructuredExtractionService {
             }
           }
           if (fields.age_max.state === 'MISSING') {
-            const maxMatch = text.match(/(?:maximum\s+age|upper\s+age\s+limit|अधिकतम\s+आयु)\s*[:\-]?\s*(\d{2})\s*(?:years|वर्ष)?/iu);
+            const maxMatch = text.match(/(?:maximum\s+age(?:\s+limit)?|upper\s+age\s+limit|अधिकतम\s+(?:आयु|उम्र)(?:\s+सीमा)?)\s*[:\-–]?\s*([0-9\u0966-\u096F]{2})\s*(?:years|वर्ष)?/iu);
             if (maxMatch) {
               fields.age_max = {
-                value: parseInt(maxMatch[1], 10),
+                value: parseInt(toAsciiDigits(maxMatch[1]), 10),
                 state: 'EXTRACTED',
                 confidence: 0.9,
                 evidence: this.createEvidence(documentId, pNum, 'age_max', maxMatch[0], 'DIRECT_TEXT', false, ctx),
