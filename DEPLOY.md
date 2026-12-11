@@ -19,7 +19,7 @@ Render (Web Service + Disk), Railway (Volume), ya koi chhota VPS (Hostinger/Digi
    - GEMINI_API_KEY=<AI Studio se API key>
    - OCR_PROVIDER=gemini, OCR_MODEL=gemini-2.5-flash
    - OMNIHUB_WP_URL, OMNIHUB_WP_USERNAME, OMNIHUB_WP_APP_PASSWORD (WordPress -> Users -> Application Passwords)
-   - OMNIHUB_WP_DEFAULT_STATUS=draft (pehle draft rakhein, check karke publish)
+   - OMNIHUB_WP_DEFAULT_STATUS=publish (sirf gate-approved posts publish hote hain; blocked kabhi post nahi hote)
    - AUTOMATION_MODE=manual (sab theek chale to scheduled)
 5. Deploy. Health check: `https://<url>/health`
 

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Deploy latest main to the OmniHub VPS: pull, build a new image, swap it in,
 # health-check, and roll back to the previous image on failure.
-# Safe to run more than once. Does not touch /opt/omnihub.env.
+# Safe to run more than once. Only touches OMNIHUB_WP_DEFAULT_STATUS in /opt/omnihub.env.
 # Usage (as root on the VPS):  bash /opt/omnihub/scripts/deploy.sh
 # Prints exactly one of: "RESULT: OK", "RESULT: ROLLED BACK", "STOP: <reason>".
 set -u
@@ -50,6 +50,17 @@ echo "before: latest=$(img_id omnihub:latest) prev=$(img_id omnihub:prev)"
 cd "$REPO" || stop "cannot cd $REPO"
 git pull --ff-only || stop "git pull --ff-only failed"
 echo "commit: $(git log -1 --oneline)"
+
+# 1b. Auto-publish gate-approved posts (blocked items never reach WordPress), idempotent
+ENVF=/opt/omnihub.env
+if [ -f "$ENVF" ]; then
+  if ! grep -q '^OMNIHUB_WP_DEFAULT_STATUS="\?publish"\?$' "$ENVF"; then
+    cp "$ENVF" "$ENVF.bak-wpstatus"
+    sed -i '/^OMNIHUB_WP_DEFAULT_STATUS=/d' "$ENVF"
+    echo 'OMNIHUB_WP_DEFAULT_STATUS=publish' >> "$ENVF"
+  fi
+  echo "env: $(grep '^OMNIHUB_WP_DEFAULT_STATUS=' "$ENVF")"
+fi
 
 # 2. Swap (only if none exists at all), idempotent
 if [ -z "$(swapon --show --noheadings 2>/dev/null)" ]; then
