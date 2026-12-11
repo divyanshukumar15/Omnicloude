@@ -390,4 +390,40 @@ describe('Scheduler Core & Durable Job Claiming Tests', () => {
     assert.equal(jobService.getJob(job.job_id)!.status, 'PENDING');
     await scheduler.stop(true);
   });
+  it('scheduled mode drains a backlog without waiting a full poll interval per batch', async () => {
+    const engine = new PipelineEngine(jobService, auditService, logger);
+    let executed = 0;
+    engine.registerStageHandler({
+      stageName: 'WORDPRESS_PUBLISH',
+      async execute() {
+        executed += 1;
+        return { success: true, output: {} };
+      },
+    });
+    const ids: string[] = [];
+    for (let i = 0; i < 6; i++) {
+      ids.push(
+        jobService.createJob({
+          targetEntityType: 'RECRUITMENT',
+          targetEntityId: `rec-drain-${i}`,
+          initialStage: 'WORDPRESS_PUBLISH',
+          metadata: { recruitmentId: `rec-drain-${i}` },
+        }).job_id
+      );
+    }
+    // One hour between ticks and one job at a time: before the fix only the first job ran.
+    const scheduler = new SchedulerService({
+      jobService,
+      pipelineEngine: engine,
+      rawEnv: { AUTOMATION_MODE: 'scheduled', POLL_INTERVAL_SECONDS: '3600', MAX_CONCURRENT_JOBS: '1' },
+    });
+    scheduler.start();
+    const deadline = Date.now() + 5000;
+    while (Date.now() < deadline && ids.some((id) => jobService.getJob(id)!.status !== 'COMPLETED')) {
+      await new Promise((r) => setTimeout(r, 20));
+    }
+    await scheduler.stop(true);
+    assert.equal(executed, 6);
+    for (const id of ids) assert.equal(jobService.getJob(id)!.status, 'COMPLETED');
+  });
 });

@@ -269,6 +269,7 @@ export class SchedulerService {
 
         const jobPromise = this.executeClaimedJob(claimed).finally(() => {
           this.inFlightJobs.delete(claimed.job_id);
+          this.scheduleBacklogDrainPoll();
         });
         this.inFlightJobs.set(claimed.job_id, jobPromise);
       }
@@ -281,6 +282,27 @@ export class SchedulerService {
       claimedJobIds,
       activeCount: this.inFlightJobs.size,
     };
+  }
+
+  /**
+   * Scheduled mode: when a job finishes, a freed slot is refilled right away instead of waiting for
+   * the next POLL_INTERVAL tick. Without this a backlog drained at only MAX_CONCURRENT_JOBS jobs per
+   * interval (2 jobs/min with defaults), so a single source's fan-out (30 notices x ~8 stages) took
+   * hours and the seeder's active-discovery cap kept every other source waiting. Concurrency is
+   * unchanged (still MAX_CONCURRENT_JOBS); an empty queue still idles until the next tick.
+   */
+  private scheduleBacklogDrainPoll(): void {
+    if (this.config.automationMode !== 'scheduled' || !this.running || this.stopping) {
+      return;
+    }
+    setImmediate(() => {
+      if (!this.running || this.stopping) return;
+      void this.pollOnce().catch((err) => {
+        logger.warn('Backlog drain poll failed; next scheduled tick will retry', {
+          error: err instanceof Error ? err.message : String(err),
+        });
+      });
+    });
   }
 
   private async runContinuousLoop(): Promise<void> {
