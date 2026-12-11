@@ -197,4 +197,12 @@ describe('Bihar registry parsers (real captures)', () => {
     assert.equal(parseDmy('31/02/2026'), null);
     assert.equal(parseDmy('05-12-26'), '2026-12-05');
   });
+  it('BCECEB mixed filter drops counselling rank/stray-vacancy rounds but keeps recruitment', () => {
+    const adapter = sourceRegistry.get('IN-BIHAR-BCECEB') as unknown as { passesFilter(t: string): boolean };
+    assert.equal(typeof adapter.passesFilter, 'function');
+    assert.equal(adapter.passesFilter('OPENING AND CLOSING RANK OF UGMAC[AYUSH]-2026 STRAY VACANCY ROUND-1 Paramedical'), false);
+    assert.equal(adapter.passesFilter('UGMAC-2026 Stray Vacancy Round seat allotment result'), false);
+    assert.equal(adapter.passesFilter('Advertisement for recruitment to the post of Programmer (contract basis)'), true);
+    assert.equal(adapter.passesFilter('विज्ञापन संख्या 01/2026 नियुक्ति हेतु'), true);
+  });
 });
