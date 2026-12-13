@@ -9,6 +9,8 @@ import type {
   JobClaimOptions,
   RecoverStaleJobsOptions,
   RecoveredStaleJobRecord,
+  RequeueCandidateQuery,
+  RequeueForReparseInput,
 } from '../database/repositories/contracts.ts';
 import type {
   ProcessingJobEntity,
@@ -1108,6 +1110,48 @@ export class JobService {
     this.reconcileWaitingParents(jobId, corrId);
 
     return retried;
+  }
+
+  /** Terminal jobs that a re-parse can run again (see jobs/gate-requeue.ts). */
+  listRequeueCandidates(query: RequeueCandidateQuery): ProcessingJobEntity[] {
+    return this.jobRepo.listRequeueCandidates(query);
+  }
+
+  /**
+   * Moves a terminal gate-stuck job back to an earlier stage with a fresh retry budget.
+   * Returns null when the job is no longer in a terminal (or unclaimable-PENDING) state.
+   */
+  requeueForReparse(
+    jobId: string,
+    input: RequeueForReparseInput & { correlationId?: string; actor?: string }
+  ): ProcessingJobEntity | null {
+    const existing = this.jobRepo.findById(jobId);
+    if (!existing) throw new Error(`Processing job ${jobId} not found`);
+
+    const updated = this.jobRepo.requeueForReparse(jobId, input);
+    if (!updated) return null;
+
+    if (input.correlationId) {
+      this.auditService.record({
+        correlationId: input.correlationId,
+        actor: input.actor ?? 'OPERATOR',
+        action: 'JOB_STAGE_REWOUND',
+        entityType: 'PROCESSING_JOB',
+        entityId: jobId,
+        stage: updated.stage,
+        status: 'INFO',
+        details: { fromStage: existing.stage, toStage: updated.stage, previousStatus: existing.status },
+      });
+    }
+
+    logger.info('Requeued gate-stuck job for re-parse', {
+      jobId,
+      fromStage: existing.stage,
+      toStage: updated.stage,
+      attempts: updated.attempts,
+      maxAttempts: updated.max_attempts,
+    });
+    return updated;
   }
 
   getStatusCounts(): Record<ProcessingJobStatus, number> {

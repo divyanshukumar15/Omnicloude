@@ -11,6 +11,8 @@ import { BadRequestError, ConflictError, ForbiddenError, NotFoundError } from '.
 import { requirePermissions } from '../middleware/auth.ts';
 import { recordSecurityAudit } from '../middleware/security-audit.ts';
 import type { PipelineStageName, ProcessingJobStatus } from '../../database/types.ts';
+import { getAuditService } from '../../audit/index.ts';
+import { requeueGateStuckJobs } from '../../jobs/gate-requeue.ts';
 
 export const jobsRouter = Router();
 
@@ -155,6 +157,52 @@ jobsRouter.post(
         job: result.job,
         execution_result: result.result,
       });
+    } catch (err) {
+      next(err);
+    }
+  }
+);
+
+const RequeueGateStuckSchema = z
+  .object({
+    dryRun: z.boolean().optional(),
+    limit: z.number().int().min(1).max(5000).optional(),
+    rewindTo: z.enum(['TEXT_EXTRACTION', 'STRUCTURED_EXTRACTION']).optional(),
+    maxAttempts: z.number().int().min(1).max(10).optional(),
+    includeExhaustedPending: z.boolean().optional(),
+  })
+  .strict();
+
+// POST /api/jobs/requeue-gate-stuck - Re-run notices whose publishing gate failure came from the parser
+// (garbled Kruti Dev text, weak OCR, an unknown date pattern) instead of from the notice itself.
+jobsRouter.post(
+  '/jobs/requeue-gate-stuck',
+  requirePermissions('jobs:write'),
+  (req, res, next) => {
+    try {
+      const body = req.body && typeof req.body === 'object' && !Array.isArray(req.body) ? req.body : {};
+      const validated = RequeueGateStuckSchema.parse(body);
+      const jobService = getJobService();
+      const report = requeueGateStuckJobs(jobService, getAuditService(), {
+        dryRun: validated.dryRun ?? false,
+        limit: validated.limit,
+        rewindTo: validated.rewindTo,
+        maxAttempts: validated.maxAttempts,
+        includeExhaustedPending: validated.includeExhaustedPending,
+        correlationId: req.correlationId,
+        actor: req.auth?.actorType || 'REST_API',
+      });
+
+      recordSecurityAudit({
+        req,
+        actorType: req.auth?.actorType ?? 'ANONYMOUS',
+        status: 'SUCCESS',
+        action: 'OPERATOR_REQUEUE_GATE_STUCK',
+        reason: report.dryRun ? 'DRY_RUN' : 'APPLIED',
+        details: { candidates: report.candidates, requeued: report.requeued },
+      });
+
+      res.json({ success: true, data: report });
     } catch (err) {
       next(err);
     }
