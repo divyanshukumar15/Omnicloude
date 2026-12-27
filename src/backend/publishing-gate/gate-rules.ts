@@ -296,6 +296,16 @@ export class GateRules {
   ): void {
     const f = ctx.fields;
 
+    // Organization is the official source itself when the document text does not name it clearly
+    // (district notices often skip it). Fill it from the registered source instead of blocking.
+    const orgVal = String(f.organization?.value ?? '').trim();
+    if (!orgVal && ctx.repos && ctx.sourceId) {
+      const src = ctx.repos.sources.findById(ctx.sourceId);
+      if (src?.name) {
+        (f as any).organization = { ...(f.organization || {}), value: src.name, state: 'VERIFIED', derivedFromSource: true };
+      }
+    }
+
     // Light gate for notice-type documents (answer key, admit card, result, schedule, advisory).
     // These never carry vacancies/age/qualification, so those fields become NOT_APPLICABLE with a
     // reason. Organization, a grounded title and the official PDF URL are still mandatory.
@@ -399,6 +409,12 @@ export class GateRules {
         notApplicableReason: field?.notApplicableReason,
         notes: field?.validationNotes,
       };
+
+      if (cfg.key === 'organization' && (field as any)?.derivedFromSource) {
+        item.state = 'VERIFIED';
+        summary.fieldsSummary[cfg.key] = item;
+        continue;
+      }
 
       // Case 1: Field explicitly marked NOT_APPLICABLE
       if (field?.state === 'NOT_APPLICABLE') {

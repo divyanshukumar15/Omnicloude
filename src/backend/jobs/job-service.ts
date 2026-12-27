@@ -388,9 +388,18 @@ export class JobService {
     const activeChildren = childJobs.filter(
       (c) => c.status === 'PENDING' || c.status === 'RUNNING' || c.status === 'PAUSED'
     );
-    const completedChildren = childJobs.filter((c) => c.status === 'COMPLETED');
+    // A child resolved through the dedupe key keeps its original parent. When such an inherited job
+    // already failed in an earlier run, re-linking it is not a new failure: count it as already
+    // processed so every 30-minute discovery pass does not re-report the same old failures.
+    const isFailedStatus = (c: ProcessingJobEntity) => c.status === 'FAILED' || c.status === 'PARTIAL_FAILED';
+    const inheritedFailedChildren = childJobs.filter(
+      (c) => isFailedStatus(c) && !!c.parent_job_id && c.parent_job_id !== parentJobId
+    );
+    const completedChildren = childJobs.filter(
+      (c) => c.status === 'COMPLETED' || inheritedFailedChildren.includes(c)
+    );
     const failedChildren = childJobs.filter(
-      (c) => c.status === 'FAILED' || c.status === 'PARTIAL_FAILED'
+      (c) => isFailedStatus(c) && !inheritedFailedChildren.includes(c)
     );
     const cancelledChildren = childJobs.filter((c) => c.status === 'CANCELLED');
 

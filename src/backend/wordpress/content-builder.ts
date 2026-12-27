@@ -261,7 +261,11 @@ export function buildWordPressJobContent(input: WordPressBuildContentInput): For
   const rawOrg = String(fields.organization?.value || '').replace(/\s+/g, ' ').trim();
   // OCR sometimes yields a sentence fragment as organization ("I was conducted by the Commission").
   const orgLooksBroken = !rawOrg || rawOrg.length > 90 || /^[a-z]/.test(rawOrg) || /^[A-Z]\s/.test(rawOrg) || /\b(was|were|is|are|for the|conducted|interview)\b/i.test(rawOrg);
-  let organization = orgLooksBroken ? (srcKey ? knownOrgs[srcKey] : rawOrg || 'Official Government Organization') : rawOrg;
+  const sid = String(input.sourceId || '').toLowerCase();
+  const titleCase = (x: string) => x.replace(/\b\w/g, (c) => c.toUpperCase());
+  const distM = /-dist-([a-z]+)/.exec(sid), courtM = /-dcourt-([a-z]+)/.exec(sid);
+  const derivedOrg = srcKey ? knownOrgs[srcKey] : distM ? `District Administration, ${titleCase(distM[1])}` : courtM ? `District Court, ${titleCase(courtM[1])}` : '';
+  let organization = orgLooksBroken ? (derivedOrg || rawOrg || 'Official Government Organization') : rawOrg;
   if (organization === organization.toUpperCase() && organization.length > 6) organization = organization.toLowerCase().replace(/\b\w/g, (c) => c.toUpperCase());
   const recruitmentTitle = String(
     fields.recruitment_title?.value || 'Official Recruitment Notification'
