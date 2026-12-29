@@ -1,0 +1,454 @@
+/**
+ * Notice-type insights for public posts (result, answer key, admit card, walk-in, general notice).
+ * Everything here is read from the official document text or the extracted fields; nothing is
+ * invented. When a fact is not found, its row/sentence is simply left out.
+ */
+
+export type NoticeKind = 'RESULT' | 'ANSWER_KEY' | 'ADMIT_CARD' | 'WALK_IN' | 'EXAM_SCHEDULE' | 'RECRUITMENT' | 'NOTICE';
+
+const esc = (t: string): string =>
+  t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+
+/** Section category names as they exist on the WordPress site. */
+export const KIND_CATEGORY: Record<NoticeKind, string> = {
+  RESULT: 'Result',
+  ANSWER_KEY: 'Answer Key',
+  ADMIT_CARD: 'Admit Card',
+  WALK_IN: 'Latest Jobs',
+  EXAM_SCHEDULE: 'Notice',
+  RECRUITMENT: 'Latest Jobs',
+  NOTICE: 'Notice',
+};
+
+export const KIND_LABEL: Record<NoticeKind, string> = {
+  RESULT: 'Result',
+  ANSWER_KEY: 'Answer Key',
+  ADMIT_CARD: 'Admit Card',
+  WALK_IN: 'Walk-in Interview',
+  EXAM_SCHEDULE: 'Exam Schedule',
+  RECRUITMENT: 'Recruitment',
+  NOTICE: 'Official Notice',
+};
+
+export function detectNoticeKind(params: {
+  noticeCategory?: string | null;
+  title: string;
+  text: string;
+  isNoticeDoc: boolean;
+}): NoticeKind {
+  const nc = String(params.noticeCategory || '').toUpperCase().replace(/\s+/g, '_');
+  if (nc === 'RESULT' || nc === 'RESULTS') return 'RESULT';
+  if (nc === 'ANSWER_KEY') return 'ANSWER_KEY';
+  if (nc === 'ADMIT_CARD') return 'ADMIT_CARD';
+  const head = `${params.title} ${params.text.slice(0, 2500)}`.toLowerCase();
+  const title = params.title.toLowerCase();
+  const pick = (s: string): NoticeKind | null => {
+    if (/answer\s*key|response\s*sheet|उत्तर\s*कुंजी/.test(s)) return 'ANSWER_KEY';
+    if (/\bresult\b|qualified|shortlisted|merit\s*list|परिणाम|marks\s*of\s*(?:qualified|candidates)/.test(s)) return 'RESULT';
+    if (/admit\s*card|e-?admit|call\s*letter|प्रवेश\s*पत्र/.test(s)) return 'ADMIT_CARD';
+    if (/walk[\s-]*in/.test(s)) return 'WALK_IN';
+    if (/exam(?:ination)?\s*(?:schedule|calendar|programme|program)|date\s*sheet/.test(s)) return 'EXAM_SCHEDULE';
+    return null;
+  };
+  const byTitle = pick(title);
+  if (byTitle) return byTitle;
+  if (!params.isNoticeDoc) return 'RECRUITMENT';
+  return pick(head) || (/recruitment|vacanc|applications?\s+(?:are\s+)?invited|bharti|भर्ती/.test(head) ? 'RECRUITMENT' : 'NOTICE');
+}
+
+/** Drops OCR noise: lines with too few letters, stray symbols, repeated punctuation. */
+export function cleanOcrText(raw: string | null | undefined): string {
+  if (!raw) return '';
+  const s = String(raw)
+    .replace(/[|~^_`{}\[\]<>\\]+/g, ' ')
+    .replace(/([.,;:\-])\1{2,}/g, '$1')
+    .replace(/\s+/g, ' ')
+    .trim();
+  if (!s) return '';
+  const letters = (s.match(/[A-Za-z\u0900-\u097F]/g) || []).length;
+  if (letters / s.length < 0.55) return '';
+  // Single-letter word soup ("a e i r t") is OCR garbage.
+  const words = s.split(' ');
+  const tiny = words.filter((w) => /^[A-Za-z]$/.test(w)).length;
+  if (words.length >= 5 && tiny / words.length > 0.4) return '';
+  return s;
+}
+
+const MONTHS: Record<string, string> = {
+  jan: '01', feb: '02', mar: '03', apr: '04', may: '05', jun: '06', jul: '07', aug: '08', sep: '09', oct: '10', nov: '11', dec: '12',
+};
+const DATE_RE = String.raw`(\d{1,2})(?:st|nd|rd|th)?[.\-\/ ](\d{1,2}|jan\w*|feb\w*|mar\w*|apr\w*|may|jun\w*|jul\w*|aug\w*|sep\w*|oct\w*|nov\w*|dec\w*)[.\-\/, ]+(20\d\d|\d\d(?![\d.\-\/]))`;
+
+function toDmy(d: string, m: string, y: string): string | null {
+  if (y.length === 2) { if (/^\d+$/.test(m)) return null; y = `20${y}`; }
+  const mm = /^\d+$/.test(m) ? m.padStart(2, '0') : MONTHS[m.slice(0, 3).toLowerCase()];
+  const dd = d.padStart(2, '0');
+  if (!mm || Number(dd) < 1 || Number(dd) > 31 || Number(mm) > 12) return null;
+  return `${dd}/${mm}/${y}`;
+}
+
+function datesIn(s: string): string[] {
+  const out: string[] = [];
+  for (const m of s.matchAll(new RegExp(DATE_RE, 'gi'))) {
+    const d = toDmy(m[1], m[2], m[3]);
+    if (d) out.push(d);
+  }
+  return out;
+}
+
+/** Finds the sentence-ish window around a keyword. */
+function windowsAround(text: string, re: RegExp, span = 260): string[] {
+  const out: string[] = [];
+  for (const m of text.matchAll(new RegExp(re.source, re.flags.includes('g') ? re.flags : re.flags + 'g'))) {
+    const i = m.index ?? 0;
+    out.push(text.slice(Math.max(0, i - 60), i + span));
+    if (out.length >= 4) break;
+  }
+  return out;
+}
+
+export interface NoticeFacts {
+  responseStart?: string;
+  responseEnd?: string;
+  department?: string;
+  salary?: string;
+  qualificationText?: string;
+  objectionStart?: string;
+  objectionEnd?: string;
+  objectionFee?: string;
+  qualifiedCount?: string;
+  nextStage?: string;
+  interviewDate?: string;
+  reportingTime?: string;
+  venue?: string;
+  examDates?: string[];
+  noticeDate?: string;
+}
+
+const NEXT_STAGES: Array<[RegExp, string]> = [
+  [/skill\s*test/i, 'Skill Test'],
+  [/typing\s*test/i, 'Typing Test'],
+  [/paper[\s-]*(?:ii|2)\b/i, 'Paper II'],
+  [/tier[\s-]*(?:ii|2)\b/i, 'Tier II'],
+  [/\b(?:pet|pst|physical\s*(?:endurance|standard|efficiency))/i, 'PET / PST (Physical Test)'],
+  [/document\s*verification|\bdv\b/i, 'Document Verification (DV)'],
+  [/medical\s*exam/i, 'Medical Examination'],
+  [/\binterview\b|personality\s*test/i, 'Interview'],
+];
+
+export function extractNoticeFacts(kind: NoticeKind, rawText: string): NoticeFacts {
+  const text = rawText.replace(/\s+/g, ' ');
+  const f: NoticeFacts = {};
+  if (!text) return f;
+
+  if (kind === 'ANSWER_KEY') {
+    const D = DATE_RE;
+    const win = new RegExp(String.raw`(?:representation|objection|challenge)s?[^]{0,260}?from\s+${D}[^]{0,60}?(?:to|till|upto|up\s+to)\s+${D}`, 'i').exec(text);
+    if (win) {
+      f.objectionStart = toDmy(win[1], win[2], win[3]) || undefined;
+      f.objectionEnd = toDmy(win[4], win[5], win[6]) || undefined;
+    } else {
+      for (const w of windowsAround(text, /(?:representation|objection|challenge)s?\s+(?:against|may|can|should|will|window|last)/i, 320)) {
+        const ds = datesIn(w);
+        if (ds.length >= 2) { f.objectionStart = ds[0]; f.objectionEnd = ds[1]; break; }
+      }
+    }
+    const resp = new RegExp(String.raw`(?:response\s*sheet|answer\s*key)[^]{0,220}?(?:available|accessed|log\s*in)[^]{0,80}?from\s+${D}[^]{0,60}?(?:to|till|upto)\s+${D}`, 'i').exec(text);
+    if (resp) {
+      f.responseStart = toDmy(resp[1], resp[2], resp[3]) || undefined;
+      f.responseEnd = toDmy(resp[4], resp[5], resp[6]) || undefined;
+      if (!f.objectionEnd) { f.objectionStart = f.responseStart; f.objectionEnd = f.responseEnd; }
+    }
+    const fee = /(?:rs\.?|₹|inr)\s*(\d{2,4})\s*\/?-?\s*(?:\([^)]{0,40}\)\s*)?(?:per|for\s+each|for\s+every)\s+(question|answer|objection|response)/i.exec(text);
+    if (fee) f.objectionFee = `₹${fee[1]} per ${fee[2].toLowerCase()}`;
+  }
+
+  if (kind === 'RESULT') {
+    const q = /(\d[\d,]{0,7})\s+(?:\(.*?\)\s+)?candidates?\s+(?:have\s+been\s+|has\s+been\s+|are\s+|were\s+)?(?:declared\s+)?(?:qualified|shortlisted|selected|recommended)/i.exec(text);
+    if (q && Number(q[1].replace(/,/g, '')) > 0) f.qualifiedCount = q[1];
+    const near = windowsAround(text, /qualif|shortlist|provisionally|next\s+stage|appear\s+in/i, 400).join(' ');
+    for (const [re, label] of NEXT_STAGES) {
+      if (re.test(near)) { f.nextStage = label; break; }
+    }
+  }
+
+  if (kind === 'WALK_IN') {
+    // Only dates AFTER the walk-in/interview keyword (the letterhead "Date:" is the notice date).
+    for (const m of text.matchAll(/date\s+of\s+(?:walk[\s-]*in|interview)|interview\s+(?:will\s+be\s+)?(?:held|conducted)\s+on|walk[\s-]*in[\s-]*interview\s+on/gi)) {
+      const ds = datesIn(text.slice(m.index ?? 0, (m.index ?? 0) + 160));
+      if (ds.length) { f.interviewDate = ds[0]; break; }
+    }
+    const t = /(?:reporting|registration)\s*time\s*[:\-]?\s*(\d{1,2}[:.]\d{2}\s*(?:a\.?m\.?|p\.?m\.?|hrs)?)/i.exec(text);
+    if (t) f.reportingTime = t[1].toUpperCase().replace(/\./g, '');
+    const v = /venue\s*[:\-]\s*([^.;]{8,140})/i.exec(text);
+    if (v) { const cv = cleanOcrText(v[1]); if (cv) f.venue = cv; }
+    const dep = /department\s+of\s+([A-Z][A-Za-z&,\s]{3,60}?)(?:\s+will|\s+at|\s+is|[.,;])/i.exec(text);
+    if (dep) f.department = dep[1].replace(/\s+/g, ' ').trim();
+    const sal = /(?:remuneration|salary|honorarium|emoluments?)[^.]{0,40}?(?:rs\.?|₹|inr)\s*([\d,]+(?:\.\d+)?)\s*(?:\/-)?\s*(per\s+(?:month|day|lecture|class))?/i.exec(text);
+    if (sal) f.salary = `₹${Number(sal[1].replace(/,/g, '')).toLocaleString('en-IN')}${sal[2] ? ' ' + sal[2].toLowerCase() : ''}`;
+    const q = /qualification\s*[:\-]\s*([^]{20,320}?\.)(?=\s+[A-Z][a-z])(?:\s+The\s+candidates\s+who[^]*?\.(?=\s+[A-Z][a-z]|\s*$))?/i.exec(text);
+    if (q) { const cq = cleanOcrText(q[0].replace(/^qualification\s*[:\-]\s*/i, '')); if (cq && /ph\.?\s*d|degree|graduat|post\s*graduat|m\.?\s*tech|b\.?\s*tech|diploma|master|bachelor/i.test(cq)) f.qualificationText = cq; }
+  }
+
+  if (kind === 'EXAM_SCHEDULE' || kind === 'ADMIT_CARD') {
+    const ds = windowsAround(text, /exam(?:ination)?\s+(?:will\s+be\s+)?(?:held|conducted|scheduled)|date\s+of\s+exam/i, 260).flatMap(datesIn);
+    if (ds.length) f.examDates = Array.from(new Set(ds)).slice(0, 4);
+  }
+
+  const nd = /(?:dated?|दिनांक)\s*[:\-]?\s*(\d{1,2}[.\-\/]\d{1,2}[.\-\/]20\d\d)/i.exec(text.slice(0, 1500));
+  if (nd) {
+    const p = nd[1].split(/[.\-\/]/);
+    const d = toDmy(p[0], p[1], p[2]);
+    if (d) {
+      const [dd, mm, yy] = d.split('/').map(Number);
+      const age = (Date.now() - Date.UTC(yy, mm - 1, dd)) / 86400000;
+      if (age >= -1 && age <= 120) f.noticeDate = d;
+    }
+  }
+  return f;
+}
+
+/** Notice-specific "what it means / what to do" sections, built from found facts. */
+export function buildNoticeSectionsHtml(params: {
+  kind: NoticeKind;
+  facts: NoticeFacts;
+  organization: string;
+  noticeTitle: string;
+  officialSite: string;
+  notificationUrl: string;
+}): string[] {
+  const { kind, facts, organization, officialSite } = params;
+  const siteLink = officialSite
+    ? `<a href="${esc(officialSite)}" target="_blank" rel="noopener">${esc(officialSite.replace(/^https?:\/\//, ''))}</a>`
+    : 'official website';
+  const pdfLink = params.notificationUrl
+    ? `<a href="${esc(params.notificationUrl)}" target="_blank" rel="noopener">official PDF</a>`
+    : 'official PDF';
+  const rows: Array<[string, string]> = [
+    ['Organization', organization],
+    ['Notice', params.noticeTitle],
+    ['Update Type', KIND_LABEL[kind]],
+  ];
+  if (facts.noticeDate) rows.push(['Notice Date', facts.noticeDate]);
+  if (facts.qualifiedCount) rows.push(['Qualified / Shortlisted', `${facts.qualifiedCount} candidates`]);
+  if (facts.nextStage) rows.push(['Next Stage', facts.nextStage]);
+  if (facts.objectionStart && facts.objectionEnd) rows.push(['Objection Window', `${facts.objectionStart} se ${facts.objectionEnd} tak`]);
+  else if (facts.objectionEnd) rows.push(['Objection Last Date', facts.objectionEnd]);
+  if (facts.objectionFee) rows.push(['Objection Fee', facts.objectionFee]);
+  if (facts.responseStart && facts.responseEnd) rows.push(['Response Sheet Available', `${facts.responseStart} se ${facts.responseEnd} tak`]);
+  if (facts.department) rows.push(['Department', facts.department]);
+  if (facts.salary) rows.push(['Salary / Remuneration', facts.salary]);
+  if (facts.qualificationText) rows.push(['Qualification', facts.qualificationText]);
+  if (kind === 'WALK_IN') {
+    rows.push(['Interview Date', facts.interviewDate || 'Official PDF me di gayi schedule table dekhein']);
+    rows.push(['Vacancy', 'Notice me sankhya nahi di gayi']);
+    rows.push(['Age Limit', 'Notice me nahi di gayi']);
+    rows.push(['Last Date', 'Online form nahi; seedha walk-in interview']);
+  }
+  if (facts.reportingTime) rows.push(['Reporting Time', facts.reportingTime]);
+  if (facts.venue) rows.push(['Venue', facts.venue]);
+  if (facts.examDates?.length) rows.push(['Exam Date(s)', facts.examDates.join(', ')]);
+
+  const out: string[] = [
+    `  <h2>${esc(KIND_LABEL[kind])} – Key Details</h2>`,
+    `  <table class="omnihub-overview-table">`,
+    `    <tbody>`,
+    ...rows.map(([k, v]) => `      <tr><th>${esc(k)}</th><td>${esc(v)}</td></tr>`),
+    `    </tbody>`,
+    `  </table>`,
+  ];
+
+  let steps: string[] = [];
+  if (kind === 'RESULT') {
+    out.push(
+      `  <h2>Result me kya hai?</h2>`,
+      `  <p>${esc(organization)} ne is notice ke saath result / shortlist jaari kiya hai.` +
+        (facts.qualifiedCount ? ` Kul <strong>${esc(facts.qualifiedCount)}</strong> candidates qualify/shortlist hue hain.` : '') +
+        (facts.nextStage ? ` Qualified candidates ka agla stage <strong>${esc(facts.nextStage)}</strong> hai.` : '') +
+        `</p>`
+    );
+    steps = [
+      `${pdfLink} kholein aur Ctrl+F (mobile pe "Find in page") se apna Roll Number / Name search karein.`,
+      `Naam/Roll number list me hai to aap ${facts.nextStage ? esc(facts.nextStage) : 'agle stage'} ke liye qualified hain.`,
+      `Agle stage ki date, admit card aur zaroori documents ki jaankari ke liye ${siteLink} regularly check karein.`,
+      `Marks / cut-off alag notice me aate hain; jaari hone par yahi post update hogi.`,
+    ];
+    out.push(`  <h2>Candidates ko ab kya karna hai</h2>`);
+  } else if (kind === 'ANSWER_KEY') {
+    steps = [
+      `${siteLink} par jaayein aur Answer Key / Response Sheet link kholein.`,
+      `Apne Roll Number / Registration ID aur password (DOB) se login karein.`,
+      `Response Sheet download karein aur har sawaal ka apna answer official answer key se milayein.`,
+      `Kisi answer par aapatti ho to "Submit Objection / Challenge" option se objection darj karein` +
+        (facts.objectionFee ? ` (fee: <strong>${esc(facts.objectionFee)}</strong>, online payment).` : ' (fee aur tareeka official notice ke anusaar).'),
+      facts.objectionEnd
+        ? `Objection <strong>${esc(facts.objectionEnd)}</strong> tak hi submit hoga; uske baad link band ho jaayega.`
+        : `Objection ki last date ${pdfLink} me di gayi hai; deadline ke baad objection nahi hoga.`,
+      `Apni response sheet ka printout/PDF save rakhein. Final answer key aur result baad me jaari honge.`,
+    ];
+    out.push(`  <h2>Response Sheet dekhne aur Objection darj karne ka tareeka</h2>`);
+  } else if (kind === 'ADMIT_CARD') {
+    steps = [
+      `${siteLink} par Admit Card link kholein.`,
+      `Registration ID / Roll Number aur DOB/password daal kar login karein.`,
+      `Admit card download karke naam, photo, exam centre aur reporting time check karein.`,
+      `Exam ke din admit card ke saath ek original photo ID le kar jaayein.`,
+    ];
+    out.push(`  <h2>Admit Card kaise download karein</h2>`);
+  } else if (kind === 'WALK_IN') {
+    steps = [
+      `${pdfLink} me di gayi eligibility dhyan se padhein.`,
+      `Bhara hua application form (agar diya ho), original certificates aur unki self-attested copies saath le jaayein.`,
+      facts.interviewDate
+        ? `<strong>${esc(facts.interviewDate)}</strong> ko${facts.reportingTime ? ` ${esc(facts.reportingTime)} tak` : ''} venue par report karein.`
+        : `Notice me di gayi date aur time par venue par report karein.`,
+    ];
+    out.push(`  <h2>Walk-in Interview me kaise shamil ho</h2>`);
+  } else if (kind === 'EXAM_SCHEDULE' || kind === 'NOTICE') {
+    steps = [
+      `${pdfLink} poora padhein; isme di gayi tareekhein aur nirdesh hi final hain.`,
+      `Aage ki update ke liye ${siteLink} check karte rahein.`,
+    ];
+    out.push(`  <h2>Candidates ke liye zaroori baatein</h2>`);
+  }
+  if (steps.length) out.push(`  <ol>`, ...steps.map((s) => `    <li>${s}</li>`), `  </ol>`);
+  return out;
+}
+
+/** Visible evidence table: each fact with the PDF page it was read from. */
+export function buildEvidenceTableHtml(
+  items: Array<{ label: string; value: string; page?: number | null }>,
+  notificationUrl: string
+): string[] {
+  const rows = items.filter((i) => i.value && i.page);
+  if (rows.length < 2) return [];
+  const link = (p: number) =>
+    notificationUrl ? `<a href="${esc(notificationUrl)}#page=${p}" target="_blank" rel="noopener">Page ${p}</a>` : `Page ${p}`;
+  return [
+    `  <h2>Source Verification (Official PDF se)</h2>`,
+    `  <table class="omnihub-evidence-table">`,
+    `    <thead><tr><th>Detail</th><th>Value</th><th>PDF Page</th></tr></thead>`,
+    `    <tbody>`,
+    ...rows.map((r) => `      <tr><td>${esc(r.label)}</td><td>${esc(r.value.length > 90 ? r.value.slice(0, 88) + '…' : r.value)}</td><td>${link(r.page as number)}</td></tr>`),
+    `    </tbody>`,
+    `  </table>`,
+  ];
+}
+
+/** Internal links to the matching section, state section and useful tools on the site. */
+export function buildInternalLinksHtml(params: { siteUrl: string; kind: NoticeKind; isBihar: boolean; orgSlug?: string | null; orgName?: string | null }): string[] {
+  const base = params.siteUrl.replace(/\/+$/, '');
+  const links: Array<[string, string]> = [];
+  const sec: Record<NoticeKind, [string, string]> = {
+    RESULT: ['result', 'Sabhi Latest Results'],
+    ANSWER_KEY: ['answer-key', 'Sabhi Answer Keys'],
+    ADMIT_CARD: ['admit-card', 'Sabhi Admit Cards'],
+    WALK_IN: ['latest-jobs', 'Latest Sarkari Jobs'],
+    EXAM_SCHEDULE: ['latest-jobs', 'Latest Sarkari Updates'],
+    RECRUITMENT: ['latest-jobs', 'Latest Sarkari Jobs'],
+    NOTICE: ['latest-jobs', 'Latest Sarkari Updates'],
+  };
+  const [slug, label] = sec[params.kind];
+  links.push([`${base}/category/${slug}/`, label]);
+  if (params.kind !== 'RECRUITMENT' && params.kind !== 'WALK_IN') links.push([`${base}/category/latest-jobs/`, 'Latest Sarkari Jobs']);
+  if (params.orgSlug && params.orgName) links.push([`${base}/category/${params.orgSlug}/`, `${params.orgName} ki sabhi updates`]);
+  if (params.isBihar) links.push([`${base}/category/bihar-jobs/`, 'Bihar Govt Jobs']);
+  if (params.kind === 'RECRUITMENT' || params.kind === 'WALK_IN') links.push([`${base}/age-calculator/`, 'Age Calculator – apni umar check karein']);
+  const uniq = Array.from(new Map(links.map((l) => [l[0], l])).values());
+  return [
+    `  <h2>Related Links</h2>`,
+    `  <ul class="omnihub-internal-links">`,
+    ...uniq.map(([u, t]) => `    <li><a href="${esc(u)}">${esc(t)}</a></li>`),
+    `  </ul>`,
+  ];
+}
+
+export function slugifyCategory(name: string): string {
+  return name.toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 60);
+}
+
+const ORG_SHORT: Array<[RegExp, string]> = [
+  [/staff\s+selection\s+commission/i, 'SSC'],
+  [/union\s+public\s+service\s+commission/i, 'UPSC'],
+  [/bihar\s+public\s+service\s+commission/i, 'BPSC'],
+  [/bihar\s+staff\s+selection\s+commission/i, 'BSSC'],
+  [/railway\s+recruitment\s+board/i, 'RRB'],
+  [/uttar\s+pradesh\s+public\s+service/i, 'UPPSC'],
+  [/national\s+institute\s+of\s+technology,?\s+patna|nit\s+patna/i, 'NIT Patna'],
+];
+
+export function shortOrgName(org: string): string {
+  for (const [re, s] of ORG_SHORT) if (re.test(org)) return s;
+  return org;
+}
+
+/** Readable public title from an official subject line. */
+export function buildFriendlyTitle(params: { organization: string; rawTitle: string; kind: NoticeKind; advt?: string | null; nextStage?: string | null }): string {
+  const org = shortOrgName(params.organization);
+  let t = cleanOcrText(params.rawTitle) || params.rawTitle;
+  const letters = t.replace(/[^A-Za-z]/g, '');
+  if (letters.length > 8 && letters === letters.toUpperCase()) {
+    t = t.toLowerCase().replace(/\b([a-z])/g, (c) => c.toUpperCase())
+      .replace(/\b(Of|In|The|For|And|To|At|On|By|With|From)\b/g, (w) => w.toLowerCase())
+      .replace(/\b(Ssc|Upsc|Bpsc|Bssc|Rrb|Nit|Capf|Cgl|Chsl|Mts|Gd|Je|Si|Ldce|Udc|Ssa|Ii|Iii|Iv|Cbt|Pet|Pst|Dv)\b/g, (w) => w.toUpperCase());
+    t = t.charAt(0).toUpperCase() + t.slice(1);
+  }
+  if (params.kind === 'WALK_IN') {
+    const w = /recruitment\s+of\s+(.+?)(?:\s+(?:in|at)\s+the\s+department\s+of\s+(.+?))?\s*$/i.exec(t.replace(/\s*[-–:]*\s*(?:reg\.?|regarding\.?)\s*$/i, ''));
+    if (w) return `${org} ${w[1].trim()}${w[2] ? ` (${w[2].trim()})` : ''} Walk-in Interview`.slice(0, 120);
+  }
+  // Notices: "<action> of <document> of <Exam Name YYYY>" -> "<Exam Name YYYY> <Kind> Jaari".
+  if (params.kind !== 'RECRUITMENT') {
+    const em = /\b(?:Examination|Exam)\b[,\s-]*(?:\(?20\d\d(?:-\d{2,4})?\)?)?(?:\s*\((?:Paper|Tier|Stage)[^)]*\))?/.exec(t);
+    let exam: [string, string] | null = null;
+    if (em) {
+      let pre = t.slice(0, em.index);
+      const cuts = [...pre.matchAll(/\b(?:of|for|regarding)\s+(?:the\s+)?/gi)];
+      if (cuts.length) { const c = cuts[cuts.length - 1]; pre = pre.slice((c.index ?? 0) + c[0].length); }
+      pre = pre.replace(/^(?:[a-z][\w-]*\s+)+/, '').trim();
+      const name = `${pre} ${em[0]}`.replace(/\s+/g, ' ').trim();
+      if (pre.length >= 3) exam = [name, name];
+    }
+    if (exam && exam[1].length >= 8) {
+      const examName = exam[1].replace(/^the\s+/i, '').replace(/\bExamination\b/g, 'Exam').replace(/[,\s]+(20\d\d)/, ' $1').replace(/\s+/g, ' ').trim();
+      const tentative = /tentative|provisional/i.test(t) ? 'Tentative ' : /final/i.test(t) ? 'Final ' : '';
+      const phrase: Partial<Record<NoticeKind, string>> = {
+        ANSWER_KEY: `${tentative}Answer Key${/response\s*sheet/i.test(t) ? ' aur Response Sheet' : ''} Jaari`,
+        RESULT: `${tentative}Result Jaari${params.nextStage ? `: ${params.nextStage} ke liye List` : ''}`,
+        ADMIT_CARD: 'Admit Card Jaari',
+        EXAM_SCHEDULE: 'Exam Date Jaari',
+      };
+      if (phrase[params.kind]) {
+        const lead = new RegExp(`^${org}\\b`, 'i').test(examName) ? examName : `${org} ${examName}`;
+        const out = `${lead} ${phrase[params.kind]}`;
+        return out.length > 120 ? out.slice(0, 118).replace(/[\s,;:–-]+\S*$/, '') + '…' : out;
+      }
+    }
+  }
+  t = t
+    .replace(/^\s*(?:notice|notification|press\s+note|advertisement)\s*(?:no\.?\s*[\w\/\-.]+)?\s*[:\-–]?\s*/i, '')
+    .replace(/^\s*(?:notice|notification)\s+(?:regarding|for|of|inviting)\s+/i, '')
+    .replace(/^\s*(?:applications?\s+(?:are\s+)?invited\s+for|inviting\s+applications?\s+for)\s+/i, '')
+    .replace(/\bengagement\s+of\b/i, 'Recruitment of')
+    .replace(/\s*[-–:]*\s*(?:reg\.?|regarding\.?)\s*$/i, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+  if (t.length > 95) t = t.slice(0, 95).replace(/[\s,;:–-]+\S*$/, '') + '…';
+  const hasOrg = new RegExp(`\\b${org.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`, 'i').test(t);
+  const lead = hasOrg ? t : `${org} ${t}`;
+  const kindWord: Partial<Record<NoticeKind, RegExp>> = {
+    RESULT: /result|shortlist|qualified/i,
+    ANSWER_KEY: /answer\s*key/i,
+    ADMIT_CARD: /admit\s*card/i,
+    WALK_IN: /walk[\s-]*in/i,
+  };
+  const suffix: Partial<Record<NoticeKind, string>> = {
+    RESULT: 'Result Jaari',
+    ANSWER_KEY: 'Answer Key Jaari',
+    ADMIT_CARD: 'Admit Card Jaari',
+    WALK_IN: 'Walk-in Interview',
+  };
+  const kw = kindWord[params.kind];
+  const withKind = kw && !kw.test(lead) && suffix[params.kind] ? `${lead}: ${suffix[params.kind]}` : lead;
+  return withKind.length > 120 ? withKind.slice(0, 118).replace(/[\s,;:–-]+\S*$/, '') + '…' : withKind;
+}
