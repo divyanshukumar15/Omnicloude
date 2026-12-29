@@ -208,7 +208,7 @@ export function extractNoticeFacts(kind: NoticeKind, rawText: string): NoticeFac
   return f;
 }
 
-function isPastDmy(dmy: string): boolean {
+export function isPastDmy(dmy: string): boolean {
   const [d, m, y] = dmy.split('/').map(Number);
   const todayIst = new Date(Date.now() + 5.5 * 3600000).toISOString().slice(0, 10);
   return `${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}` < todayIst;
@@ -232,7 +232,7 @@ export function buildNoticeSectionsHtml(params: {
     : 'official PDF';
   const rows: Array<[string, string]> = [
     ['Organization', organization],
-    ['Notice', params.noticeTitle],
+    ['Official Notice Title', params.noticeTitle],
     ['Update Type', KIND_LABEL[kind]],
   ];
   if (facts.noticeDate) rows.push(['Notice Date', facts.noticeDate]);

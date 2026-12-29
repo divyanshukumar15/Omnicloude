@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import { detectNoticeKind, extractNoticeFacts, buildNoticeSectionsHtml, buildEvidenceTableHtml, buildInternalLinksHtml, buildFriendlyTitle, cleanOcrText, shortOrgName, KIND_CATEGORY, slugifyCategory } from './notice-insights.ts';
+import { detectNoticeKind, extractNoticeFacts, buildNoticeSectionsHtml, buildEvidenceTableHtml, buildInternalLinksHtml, buildFriendlyTitle, cleanOcrText, isPastDmy, shortOrgName, KIND_CATEGORY, slugifyCategory } from './notice-insights.ts';
 import crypto from 'node:crypto';
 import type { ApplicationFeeStructure } from '../extraction/types.ts';
 import type {
@@ -364,7 +364,7 @@ export function buildWordPressJobContent(input: WordPressBuildContentInput): For
   const noticeFacts = isNoticeDoc || kind === 'WALK_IN' ? extractNoticeFacts(kind, documentText) : {};
   const postTitle = buildFriendlyTitle({ organization, rawTitle: recruitmentTitle, kind, advt: fields.advertisement_number?.value ? String(fields.advertisement_number.value) : null, nextStage: (noticeFacts as { nextStage?: string }).nextStage ?? null });
   const excerpt = isNoticeDoc
-    ? `${organization} ne "${recruitmentTitle.replace(/^\s*(?:subject|विषय)\s*[:\-–]+\s*[:\-–]*\s*/i, '')}" se judi official soochna jaari ki hai. Poori jaankari aur official PDF link neeche diya gaya hai.`
+    ? `${organization} ne is update ki official soochna jaari kar di hai. Is post me zaroori tareekhen, candidates ke agle kadam aur official PDF ka direct link diya gaya hai.`
     : `${organization} has released official notification ${advtNumber} for ${recruitmentTitle} (${totalVacancies} vacancies). Last date to apply: ${lastDate}.`;
 
   // Category-wise vacancy breakdown rows if present
@@ -530,7 +530,7 @@ export function buildWordPressJobContent(input: WordPressBuildContentInput): For
   if (hasAge) faq.push([`Age limit kya hai?`, `Age limit ${ageLimitText} hai.`]);
   if (hasQual) faq.push([`Yogyata (qualification) kya chahiye?`, qualification]);
   if (selectionProcessList.length) faq.push([`Selection kaise hoga?`, selectionProcessList.join(', ')]);
-  if (fields.exam_date?.value) faq.push([`Exam kab hai?`, `Exam ${examDate} ko hai.`]);
+  if (fields.exam_date?.value) { const examPast = /^\d{2}\/\d{2}\/\d{4}$/.test(String(examDate)) && isPastDmy(String(examDate)); faq.push(examPast ? [`Exam kab hua tha?`, `Exam ${examDate} ko ho chuka hai.`] : [`Exam kab hai?`, `Exam ${examDate} ko hai.`]); }
   if (applicationFee !== 'As per Official Notification') faq.push([`Application fee kitni hai?`, applicationFee]);
   if (officialSite) faq.push([`Official website kya hai?`, officialSite]);
   if (faq.length >= 2) {
