@@ -208,6 +208,12 @@ export function extractNoticeFacts(kind: NoticeKind, rawText: string): NoticeFac
   return f;
 }
 
+function isPastDmy(dmy: string): boolean {
+  const [d, m, y] = dmy.split('/').map(Number);
+  const todayIst = new Date(Date.now() + 5.5 * 3600000).toISOString().slice(0, 10);
+  return `${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}` < todayIst;
+}
+
 /** Notice-specific "what it means / what to do" sections, built from found facts. */
 export function buildNoticeSectionsHtml(params: {
   kind: NoticeKind;
@@ -234,6 +240,7 @@ export function buildNoticeSectionsHtml(params: {
   if (facts.nextStage) rows.push(['Next Stage', facts.nextStage]);
   if (facts.objectionStart && facts.objectionEnd) rows.push(['Objection Window', `${facts.objectionStart} se ${facts.objectionEnd} tak`]);
   else if (facts.objectionEnd) rows.push(['Objection Last Date', facts.objectionEnd]);
+  if (facts.objectionEnd && isPastDmy(facts.objectionEnd)) rows.push(['Objection Status', 'Band ho chuki hai (Closed)']);
   if (facts.objectionFee) rows.push(['Objection Fee', facts.objectionFee]);
   if (facts.responseStart && facts.responseEnd) rows.push(['Response Sheet Available', `${facts.responseStart} se ${facts.responseEnd} tak`]);
   if (facts.department) rows.push(['Department', facts.department]);
@@ -281,7 +288,9 @@ export function buildNoticeSectionsHtml(params: {
       `Response Sheet download karein aur har sawaal ka apna answer official answer key se milayein.`,
       `Kisi answer par aapatti ho to "Submit Objection / Challenge" option se objection darj karein` +
         (facts.objectionFee ? ` (fee: <strong>${esc(facts.objectionFee)}</strong>, online payment).` : ' (fee aur tareeka official notice ke anusaar).'),
-      facts.objectionEnd
+      facts.objectionEnd && isPastDmy(facts.objectionEnd)
+        ? `Objection window <strong>${esc(facts.objectionEnd)}</strong> ko band ho chuki hai; ab final answer key aur result ka intezaar karein.`
+        : facts.objectionEnd
         ? `Objection <strong>${esc(facts.objectionEnd)}</strong> tak hi submit hoga; uske baad link band ho jaayega.`
         : `Objection ki last date ${pdfLink} me di gayi hai; deadline ke baad objection nahi hoga.`,
       `Apni response sheet ka printout/PDF save rakhein. Final answer key aur result baad me jaari honge.`,
