@@ -611,7 +611,11 @@ export function buildWordPressJobContent(input: WordPressBuildContentInput): For
     sectionCategory,
     ...(isRecruitmentPost ? ['Government Jobs'] : []),
     ...(orgCategoryName ? [orgCategoryName] : []),
-    input.sourceId.includes('CENTRAL') ? 'Central Government Jobs' : isBihar ? 'Bihar Jobs' : 'State Government Jobs',
+    // Result / Answer Key / Admit Card / Notice never go into job-listing categories.
+    ...(isBihar ? ['Bihar Jobs'] : input.sourceId.includes('JHARKHAND') ? ['Jharkhand Jobs'] : []),
+    ...(isRecruitmentPost && !isBihar && !input.sourceId.includes('JHARKHAND')
+      ? [input.sourceId.includes('CENTRAL') ? 'Central Government Jobs' : 'State Government Jobs']
+      : []),
   ];
 
   const categoryNames = Array.from(
