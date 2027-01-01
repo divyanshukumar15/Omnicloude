@@ -11,6 +11,7 @@ on:
         options:
           - audit
           - inspect-details
+          - dump-site-ui
           - deploy-plugins
           - disable-yarpp
           - fix-favicon
@@ -129,6 +130,50 @@ jobs:
                 wp db query "SELECT post_status, COUNT(*) AS cnt FROM ${PREFIX}posts WHERE post_type='post' GROUP BY post_status;" 2>/dev/null || true
               fi
               echo "INSPECT_DETAILS: DONE"
+            elif [ "$ACTION" = "dump-site-ui" ]; then
+              echo "=== THEME & FRONTPAGE ==="
+              wp theme list --status=active --fields=name,version,status 2>/dev/null || true
+              echo "show_on_front=$(wp option get show_on_front 2>/dev/null || true) page_on_front=$(wp option get page_on_front 2>/dev/null || true)"
+              echo "blogname=$(wp option get blogname 2>/dev/null || true)"
+              echo "blogdescription=$(wp option get blogdescription 2>/dev/null || true)"
+              echo "permalink_structure=$(wp option get permalink_structure 2>/dev/null || true)"
+              echo "=== CATEGORIES ==="
+              wp term list category --fields=term_id,name,slug,count --format=table 2>/dev/null || true
+              echo "=== MENUS ==="
+              wp menu list --fields=term_id,name,slug,locations,count 2>/dev/null || true
+              echo "=== PAGES ==="
+              wp post list --post_type=page --post_status=publish,draft --fields=ID,post_status,post_title,post_name --format=table 2>/dev/null || true
+              echo "=== ALL POSTS (publish + draft) ==="
+              wp post list --post_type=post --post_status=publish,draft --fields=ID,post_status,post_date,post_modified,post_name,post_title --format=table 2>/dev/null || true
+              echo "=== POST META SUMMARY ==="
+              PREFIX=$(wp db prefix)
+              wp db query "SELECT p.ID, p.post_status, LENGTH(p.post_content) AS content_len, (SELECT GROUP_CONCAT(t.name SEPARATOR ', ') FROM ${PREFIX}term_relationships tr JOIN ${PREFIX}term_taxonomy tt ON tr.term_taxonomy_id=tt.term_taxonomy_id AND tt.taxonomy='category' JOIN ${PREFIX}terms t ON tt.term_id=t.term_id WHERE tr.object_id=p.ID) AS cats, (SELECT meta_value FROM ${PREFIX}postmeta m WHERE m.post_id=p.ID AND m.meta_key='_thumbnail_id' LIMIT 1) AS thumb_id, (SELECT meta_value FROM ${PREFIX}postmeta m WHERE m.post_id=p.ID AND m.meta_key='_omnihub_verified_at' LIMIT 1) AS verified_at, (SELECT meta_value FROM ${PREFIX}postmeta m WHERE m.post_id=p.ID AND m.meta_key='_omnihub_expires_at' LIMIT 1) AS expires_at FROM ${PREFIX}posts p WHERE p.post_type='post' AND p.post_status IN ('publish','draft') ORDER BY p.ID DESC;" 2>/dev/null || true
+              echo "=== HFE TEMPLATES ==="
+              wp post list --post_type=elementor-hf --post_status=publish,draft --fields=ID,post_status,post_title --format=table 2>/dev/null || true
+              echo "=== CODE SNIPPETS #7-#11 FULL ==="
+              wp eval '
+                global $wpdb;
+                $t = $wpdb->prefix . "snippets";
+                $rows = $wpdb->get_results("SELECT id, name, scope, active, code FROM {$t} WHERE id IN (7,8,9,10,11) ORDER BY id ASC", ARRAY_A);
+                foreach ($rows as $r) {
+                  echo "\n----- SNIPPET #" . $r["id"] . " | " . $r["name"] . " | scope=" . $r["scope"] . " | active=" . $r["active"] . " | len=" . strlen($r["code"]) . " -----\n";
+                  echo $r["code"] . "\n";
+                }
+              ' 2>/dev/null || true
+              echo "=== SAMPLE POSTS (1987 published, 1982 closed/nitp, 1981 draft) ==="
+              wp eval '
+                foreach ([1987, 1982, 1981, 1985] as $pid) {
+                  $p = get_post($pid);
+                  if (!$p) { echo "\n--- POST {$pid}: NOT FOUND ---\n"; continue; }
+                  echo "\n--- POST {$pid} ({$p->post_status}) | slug={$p->post_name} | title={$p->post_title} | len=" . strlen($p->post_content) . " ---\n";
+                  echo substr($p->post_content, 0, 2200) . "\n";
+                }
+              ' 2>/dev/null || true
+              echo "=== WP-CONFIG NON-SECRET FLAGS ==="
+              grep -E "OMNIHUB_ALLOW_INDEXING_KEY_ENDPOINT|WP_DEBUG|DISABLE_WP_CRON|WP_CACHE" wp-config.php 2>/dev/null || echo "none matched"
+              echo "=== .HTACCESS SUMMARY (non-secret headers/rewrites) ==="
+              head -n 60 .htaccess 2>/dev/null || echo "no .htaccess"
+              echo "DUMP_SITE_UI: DONE"
             elif [ "$ACTION" = "flush-cache" ]; then
               command -v wp >/dev/null && wp cache flush || echo "wp-cli not found"
               command -v wp >/dev/null && wp litespeed-purge all 2>/dev/null || true
