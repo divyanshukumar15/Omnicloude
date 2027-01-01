@@ -116,6 +116,101 @@ function safeHttpUrl(raw: string | null | undefined): string {
   }
 }
 
+const CDN_OR_BUCKET_HOST_RE = /(?:^|\.)(?:s3\.amazonaws\.com|s3\.[a-z0-9-]+\.amazonaws\.com|cdnbbsr\.s3waas\.gov\.in|cloudfront\.net|storage\.googleapis\.com)$/i;
+
+const KNOWN_PORTAL_URLS: Record<string, string> = {
+  'IN-CENTRAL-SSC': 'https://ssc.gov.in',
+  'IN-CENTRAL-UPSC': 'https://upsc.gov.in',
+  'IN-CENTRAL-RRB': 'https://www.rrbcdg.gov.in',
+  'IN-UP-UPPSC': 'https://uppsc.up.nic.in',
+  'IN-UP-UPSSSC': 'https://upsssc.gov.in',
+  'IN-BIHAR-BPSC': 'https://bpsc.bihar.gov.in',
+  'IN-BIHAR-BSSC': 'https://bssc.bihar.gov.in',
+  'IN-BIHAR-BPSSC': 'https://bpssc.bihar.gov.in',
+  'IN-BIHAR-BTSC': 'https://btsc.bihar.gov.in',
+  'IN-BIHAR-CSBC': 'https://csbc.bihar.gov.in',
+  'IN-BIHAR-SHSB': 'https://shs.bihar.gov.in',
+  'IN-BIHAR-BCECEB': 'https://bceceboard.bihar.gov.in',
+  'IN-BIHAR-BSEB': 'https://biharboardonline.bihar.gov.in',
+  'IN-BIHAR-NIT-PATNA': 'https://www.nitp.ac.in',
+  'IN-BIHAR-IGIMS': 'https://www.igims.org',
+  'IN-BIHAR-JEEVIKA': 'https://brlps.in',
+  'IN-BIHAR-PATNA-HIGH-COURT': 'https://patnahighcourt.gov.in',
+  'IN-BIHAR-VIDHAN-SABHA': 'https://vidhansabha.bihar.gov.in',
+  'IN-BIHAR-VIDHAN-PARISHAD': 'https://biharvidhanparishad.gov.in',
+};
+
+/**
+ * Returns a human-trustworthy official portal URL rather than an S3/S3WaaS CDN bucket hostname.
+ */
+export function resolveOfficialPortalUrl(
+  sourceId: string,
+  officialNotificationUrl: string,
+  canonicalSourceUrl: string
+): string {
+  const isCdnHost = (raw: string): boolean => {
+    const safe = safeHttpUrl(raw);
+    if (!safe) return true;
+    try {
+      return CDN_OR_BUCKET_HOST_RE.test(new URL(safe).hostname);
+    } catch {
+      return true;
+    }
+  };
+  const safeCanonical = safeHttpUrl(canonicalSourceUrl);
+  if (safeCanonical && !isCdnHost(safeCanonical)) {
+    try {
+      const u = new URL(safeCanonical);
+      return `${u.protocol}//${u.host}`;
+    } catch {
+      // fall through
+    }
+  }
+  const sid = String(sourceId || '').trim().toUpperCase();
+  if (KNOWN_PORTAL_URLS[sid]) return KNOWN_PORTAL_URLS[sid];
+  const courtM = /^IN-BIHAR-DCOURT-([A-Z]+)$/.exec(sid);
+  if (courtM) return `https://${courtM[1].toLowerCase()}.dcourts.gov.in`;
+  const distM = /^IN-BIHAR-DIST-([A-Z]+)$/.exec(sid);
+  if (distM) return `https://${distM[1].toLowerCase()}.nic.in`;
+  const safePdf = safeHttpUrl(officialNotificationUrl);
+  if (safePdf && !isCdnHost(safePdf)) {
+    try {
+      const u = new URL(safePdf);
+      return `${u.protocol}//${u.host}`;
+    } catch {
+      // fall through
+    }
+  }
+  return safeCanonical || safePdf || '';
+}
+
+/**
+ * Generates a concise, keyword-rich, Google-friendly URL slug for new posts (never UUID noise).
+ * Uniqueness across duplicate titles is guaranteed by appending a short 6-char hash of the identity key.
+ */
+export function buildSeoSlug(postTitle: string, externalIdentityKey: string, maxLen = 68): string {
+  const cleaned = String(postTitle || '')
+    .toLowerCase()
+    .normalize('NFKD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/&/g, ' and ')
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .replace(/-{2,}/g, '-');
+  const shortHash = crypto
+    .createHash('sha256')
+    .update(externalIdentityKey)
+    .digest('hex')
+    .slice(0, 6);
+  const baseBudget = Math.max(20, maxLen - 7);
+  const base = cleaned
+    .slice(0, baseBudget)
+    .replace(/-[^-]*$/, (m) => (cleaned.length > baseBudget ? '' : m))
+    .replace(/^-+|-+$/g, '');
+  if (!base || base.length < 6) return externalIdentityKey;
+  return `${base}-${shortHash}`;
+}
+
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
 /**
@@ -144,6 +239,7 @@ const BOX_BASE_STYLE =
  */
 export function buildVerifiedBoxHtml(params: {
   officialNotificationUrl: string;
+  officialWebsiteUrl?: string | null;
   sourceBodyName: string | null;
   verifiedAt: string | null;
   applicationsClosed?: boolean;
@@ -156,7 +252,8 @@ export function buildVerifiedBoxHtml(params: {
       `  </div>`,
     ];
   }
-  const parsed = new URL(url);
+  const siteRaw = safeHttpUrl(params.officialWebsiteUrl) || url;
+  const parsed = new URL(siteRaw);
   const domain = parsed.hostname.replace(/^www\./i, '');
   const site = `${parsed.protocol}//${parsed.host}`;
   const verifiedDate = formatIstDate(params.verifiedAt);
@@ -303,14 +400,14 @@ export function buildWordPressJobContent(input: WordPressBuildContentInput): For
     .sort((a, b) => b.length - a.length)
     .find((k) => new RegExp(`-${k}(?:-|$)`).test(sid));
   const rawOrg = String(fields.organization?.value || '').replace(/\s+/g, ' ').trim();
-  // OCR sometimes yields a sentence fragment as organization (e.g. "I was conducted by the Commission").
+  // OCR sometimes yields a sentence fragment as organization (e.g. "I was conducted by the Commission" or "guidelines and orders of the competent authority").
   const orgLooksBroken =
     !rawOrg ||
     rawOrg.length > 90 ||
     /^[a-z]/.test(rawOrg) ||
     /^[A-Z]\s+(?:was|were|is|are|have|has|will|shall)\b/i.test(rawOrg) ||
     /\b(?:was|were)\s+conducted\b/i.test(rawOrg) ||
-    /\b(?:hereby|pursuant to|with reference to|applications are invited)\b/i.test(rawOrg);
+    /\b(?:hereby|pursuant to|with reference to|applications are invited|guidelines and orders|competent authority|terms and conditions|office order|disclaimer)\b/i.test(rawOrg);
   const titleCase = (x: string) => x.replace(/\b\w/g, (c) => c.toUpperCase());
   const distM = /-dist-([a-z-]+)/.exec(sid), courtM = /-dcourt-([a-z-]+)/.exec(sid);
   const srcName = String(input.sourceBodyName || '').replace(/\s+/g, ' ').trim();
@@ -524,8 +621,7 @@ export function buildWordPressJobContent(input: WordPressBuildContentInput): For
 
   // How to apply + FAQ, built only from extracted facts (nothing invented).
   const applyUrl = String(fields.official_application_url?.value || '').trim();
-  let officialSite = '';
-  try { officialSite = new URL(canonicalSourceUrl || officialNotificationUrl).origin; } catch { officialSite = ''; }
+  const officialSite = resolveOfficialPortalUrl(input.sourceId, officialNotificationUrl, canonicalSourceUrl);
   const jobPosting = decideJobPosting({
     fields,
     noticeCategory: input.noticeCategory,
@@ -580,6 +676,7 @@ export function buildWordPressJobContent(input: WordPressBuildContentInput): For
     0,
     ...buildVerifiedBoxHtml({
       officialNotificationUrl,
+      officialWebsiteUrl: officialSite,
       sourceBodyName,
       verifiedAt: input.verifiedAt ?? null,
       applicationsClosed: jobPosting.applicationsClosed,
@@ -743,7 +840,7 @@ export function buildWordPressJobContent(input: WordPressBuildContentInput): For
 
   return {
     externalIdentityKey,
-    slug: externalIdentityKey,
+    slug: buildSeoSlug(postTitle, externalIdentityKey),
     title: postTitle,
     excerpt,
     htmlContent,

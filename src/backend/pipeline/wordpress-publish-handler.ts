@@ -356,12 +356,13 @@ export class WordPressPublishStageHandler
           }
         }
 
+        const effectiveSlug = existingRemotePost?.slug?.trim() || formatted.slug;
         const writeInput = {
           title: formatted.title,
           content: formatted.htmlContent,
           excerpt: formatted.excerpt,
           status: desiredStatus,
-          slug: formatted.slug,
+          slug: effectiveSlug,
           categories: categoryIds,
           featuredMediaId,
           externalIdentityKey: formatted.externalIdentityKey,
@@ -433,7 +434,7 @@ export class WordPressPublishStageHandler
           postId: writtenPost.postId,
           expectedStatus: desiredStatus,
           expectedExternalIdentity: formatted.externalIdentityKey,
-          expectedSlug: formatted.slug,
+          expectedSlug: effectiveSlug,
           expectedCategoryIds: categoryIds,
         });
 

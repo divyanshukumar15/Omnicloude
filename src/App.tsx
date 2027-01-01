@@ -95,6 +95,21 @@ interface StatusData {
   overall_readiness?: 'READY' | 'DEGRADED' | 'NOT_READY';
   blockers?: string[];
   jobs_summary: Record<string, number>;
+  source_health?: {
+    registry?: {
+      total: number;
+      active: number;
+      inactive: number;
+      needs_browser?: string[];
+      unverified?: string[];
+    };
+    health?: {
+      tracked?: number;
+      by_status?: Record<string, number>;
+      failing?: Array<{ source_id: string; consecutive_failures?: number }>;
+      structure_changed?: string[];
+    } | null;
+  };
   pipeline: {
     total_stages: number;
     stages: Array<{ order: number; stage: string; hasHandler: boolean; status: string }>;
@@ -480,10 +495,46 @@ export default function App() {
             </div>
             <div className="text-xs text-slate-400 mt-1">
               Done: {status?.jobs_summary?.COMPLETED ?? 0} | Failed:{' '}
-              {status?.jobs_summary?.FAILED ?? 0}
+              {status?.jobs_summary?.FAILED ?? 0} | Partial:{' '}
+              {status?.jobs_summary?.PARTIAL_FAILED ?? 0}
             </div>
           </div>
         </div>
+
+        {/* Live Source Health Registry Summary */}
+        {status?.source_health?.health && (
+          <div className="border border-slate-800 bg-slate-900/40 rounded-lg p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="font-semibold uppercase tracking-wider text-slate-300 mr-1">
+                Source Health ({status.source_health.health.tracked ?? 0} tracked):
+              </span>
+              <span className="px-2 py-0.5 rounded bg-emerald-500/15 text-emerald-400 border border-emerald-500/25">
+                OK: {status.source_health.health.by_status?.OK ?? 0}
+              </span>
+              <span className="px-2 py-0.5 rounded bg-slate-700/60 text-slate-300 border border-slate-600/40">
+                Empty: {status.source_health.health.by_status?.OK_EMPTY ?? 0}
+              </span>
+              <span className="px-2 py-0.5 rounded bg-red-500/15 text-red-400 border border-red-500/25">
+                Failing: {status.source_health.health.by_status?.FAILING ?? 0}
+              </span>
+              <span className="px-2 py-0.5 rounded bg-amber-500/15 text-amber-400 border border-amber-500/25">
+                Changed: {status.source_health.health.by_status?.STRUCTURE_CHANGED ?? 0}
+              </span>
+            </div>
+            {(status.source_health.health.failing?.length ||
+              status.source_health.health.structure_changed?.length) ? (
+              <div className="text-amber-300/90 truncate max-w-full">
+                Needs attention:{' '}
+                {[
+                  ...(status.source_health.health.failing ?? []).map((f) => f.source_id),
+                  ...(status.source_health.health.structure_changed ?? []),
+                ].join(', ')}
+              </div>
+            ) : (
+              <div className="text-emerald-400">All tracked sources reachable</div>
+            )}
+          </div>
+        )}
 
         {/* Security & Operator Authentication */}
         <div className="border border-slate-800 bg-slate-900/40 rounded-lg p-6">

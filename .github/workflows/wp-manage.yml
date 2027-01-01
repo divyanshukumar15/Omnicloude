@@ -13,6 +13,8 @@ on:
           - inspect-details
           - dump-site-ui
           - deploy-plugins
+          - upgrade-snippets
+          - verify-ui
           - disable-yarpp
           - fix-favicon
           - flush-cache
@@ -43,15 +45,15 @@ jobs:
             exit 1
           fi
 
-      - name: Stage plugin files (when action=deploy-plugins)
-        if: github.event.inputs.action == 'deploy-plugins'
+      - name: Stage plugin/snippet files (when action=deploy-plugins or upgrade-snippets)
+        if: github.event.inputs.action == 'deploy-plugins' || github.event.inputs.action == 'upgrade-snippets'
         uses: appleboy/scp-action@v0.1.7
         with:
           host: ${{ secrets.WP_HOST }}
           username: ${{ secrets.WP_USER }}
           key: ${{ secrets.WP_SSH_KEY }}
           port: ${{ secrets.WP_PORT || 65002 }}
-          source: "wordpress-plugin/omnihub-govjobs-meta.php,wordpress-plugin/omnihub-brand-ux.php"
+          source: "wordpress-plugin/omnihub-govjobs-meta.php,wordpress-plugin/omnihub-brand-ux.php,wordpress-plugin/upgrade-snippets.php"
           target: ".omnihub-stage/"
           strip_components: 1
 
@@ -174,6 +176,44 @@ jobs:
               echo "=== .HTACCESS SUMMARY (non-secret headers/rewrites) ==="
               head -n 60 .htaccess 2>/dev/null || echo "no .htaccess"
               echo "DUMP_SITE_UI: DONE"
+            elif [ "$ACTION" = "upgrade-snippets" ]; then
+              if [ ! -f "$HOME/.omnihub-stage/upgrade-snippets.php" ]; then
+                echo "::error::upgrade-snippets.php not staged"
+                exit 1
+              fi
+              php -l "$HOME/.omnihub-stage/upgrade-snippets.php"
+              wp eval-file "$HOME/.omnihub-stage/upgrade-snippets.php"
+              rm -rf "$HOME/.omnihub-stage"
+              command -v wp >/dev/null && wp cache flush || true
+              command -v wp >/dev/null && wp litespeed-purge all 2>/dev/null || true
+              echo "UPGRADE_SNIPPETS_WORKFLOW: OK"
+            elif [ "$ACTION" = "verify-ui" ]; then
+              echo "=== VERIFY POST #1987 (SSC Result) & #1982 (NIT Patna Expired Walk-in) & #1981 (Draft title) ==="
+              wp eval '
+                foreach ([1987, 1982, 1985] as $pid) {
+                  $p = get_post($pid);
+                  if (!$p) continue;
+                  $info = function_exists("ohd_info") ? ohd_info($pid) : [];
+                  echo "POST {$pid} | type=" . ($info["type"] ?? "?") . " | status=" . ($info["status"] ?? "?") . " | cls=" . ($info["cls"] ?? "?") . " | key=" . ($info["key"] ?? "none") . " | advt=" . ($info["advt"] ?? "") . "\n";
+                }
+                $d1981 = get_post(1981);
+                if ($d1981) echo "DRAFT 1981 | status={$d1981->post_status} | title={$d1981->post_title}\n";
+              ' 2>/dev/null || true
+              echo "=== VERIFY HOMEPAGE SHORTCODE OUTPUT ==="
+              wp eval '
+                $h = do_shortcode("[ohd_home]");
+                echo "home_len=" . strlen($h) . "\n";
+                echo "has_trust_strip=" . (strpos($h, "oh4-strip") !== false ? 1 : 0) . "\n";
+                echo "has_recent_fallback=" . (strpos($h, "Recent Verified Updates") !== false ? 1 : 0) . "\n";
+                echo "has_railway_dead_link=" . (strpos($h, "railway-jobs") !== false ? 1 : 0) . "\n";
+              ' 2>/dev/null || true
+              echo "=== VERIFY /favicon.ico ==="
+              curl -sS -o /dev/null -w "favicon_http=%{http_code} redirect=%{redirect_url}\n" -I "https://omnihubdaily.com/favicon.ico" --max-time 10 || true
+              echo "=== VERIFY LIVE SINGLE POST HTML ==="
+              BODY=$(curl -sS "https://omnihubdaily.com/omnihub-in-central-ssc-rec-5741885f192de4df2fa2dfdd-4aad98dd2b10/" --max-time 10 || true)
+              echo "post_bytes=${#BODY}"
+              echo "$BODY" | grep -oE 'ohd-tiles|ohd-share-bar|No related posts|© 2027|© 2026|ohd-hero-card|ohd-vcard' | sort | uniq -c || true
+              echo "VERIFY_UI: DONE"
             elif [ "$ACTION" = "flush-cache" ]; then
               command -v wp >/dev/null && wp cache flush || echo "wp-cli not found"
               command -v wp >/dev/null && wp litespeed-purge all 2>/dev/null || true
