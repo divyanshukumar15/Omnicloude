@@ -73,3 +73,37 @@ test('buildSeoSlug produces concise keyword-rich slug instead of UUID identity h
   assert.ok(slug.length <= 68);
 });
 
+test('resolveOfficialPortalUrl replaces cdn.s3waas.gov.in with district NIC portal', async () => {
+  const { resolveOfficialPortalUrl } = await import('../../src/backend/wordpress/content-builder.ts');
+  assert.equal(
+    resolveOfficialPortalUrl(
+      'IN-BIHAR-DIST-SARAN',
+      'https://cdn.s3waas.gov.in/s3a49e94/uploads/2026/12/x.pdf',
+      'https://cdn.s3waas.gov.in/s3a49e94/uploads/2026/12/x.pdf'
+    ),
+    'https://saran.nic.in'
+  );
+});
+
+test('walk-in key details displays extracted vacancy count when provided', () => {
+  const html = buildNoticeSectionsHtml({
+    kind: 'WALK_IN' as any,
+    facts: { interviewDate: '12/01/2027' } as any,
+    organization: 'IGIMS Patna',
+    noticeTitle: 'Senior Residency',
+    officialSite: 'https://www.igims.org',
+    notificationUrl: 'https://www.igims.org/notice.pdf',
+    totalVacancies: '2',
+  }).join('');
+  assert.match(html, /<th>Vacancy<\/th><td>2<\/td>/);
+  assert.ok(!html.includes(NOT_IN_NOTICE + '</td></tr><tr><th>Age Limit'));
+});
+
+test('Kruti Dev converter transliterates legacy Hindi notice text and leaves English intact', async () => {
+  const { convertLegacyHindiText, krutiDevToUnicode } = await import('../../src/backend/ingestion/extraction/kruti-dev.ts');
+  assert.match(krutiDevToUnicode('fcgkj'), /बिहार/);
+  const eng = convertLegacyHindiText('Staff Selection Commission Recruitment Notice 2027');
+  assert.equal(eng.converted, false);
+});
+
+

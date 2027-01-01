@@ -656,7 +656,7 @@
       "categoryFilter": {
         "scope": "recruitment_page"
       },
-      "statusNote": "Connect timeout from the verification host; listing structure not confirmed."
+      "statusNote": "VPS live check 2027-01-01: https://www.cusb.ac.in/ returned HTTP 200 (140KB, 6 PDFs). Kept inactive until JS recruitment listing parser is confirmed."
     },
     {
       "id": "IN-BIHAR-RRB-PATNA",
@@ -1080,7 +1080,7 @@
       "listings": [
         {
           "id": "dist-jehanabad-recruitment",
-          "url": "https://jehanabad.nic.in/notice_category/recruitment/",
+          "url": "https://jehanabad.nic.in/en/notice_category/recruitment/",
           "method": "GET",
           "parser": "s3waas",
           "maxPages": 2
@@ -1089,7 +1089,7 @@
       "categoryFilter": {
         "scope": "recruitment_page"
       },
-      "statusNote": "Listing timed out from the verification host on 2026-12-10; S3WaaS site hash taken from the DNS CNAME. Health backoff applies."
+      "statusNote": "VPS live check 2027-01-01: redirected cleanly to /en/notice_category/recruitment/ (HTTP 200, 126KB). Kept unverified until PDF notice rows appear."
     },
     {
       "id": "IN-BIHAR-DIST-KAIMUR",
@@ -1226,7 +1226,7 @@
       "categoryFilter": {
         "scope": "recruitment_page"
       },
-      "statusNote": "Listing timed out from the verification host on 2026-12-10; S3WaaS site hash taken from the DNS CNAME. Health backoff applies."
+      "statusNote": "VPS live check 2027-01-01: HTTP 200 (148KB, 2 PDFs)."
     },
     {
       "id": "IN-BIHAR-DIST-MADHEPURA",

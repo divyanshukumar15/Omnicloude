@@ -17,6 +17,7 @@ import {
   buildNormalizedSearchText,
   detectAndExtractTables,
 } from './text-structure.ts';
+import { convertLegacyHindiText } from './kruti-dev.ts';
 
 export interface ExtractionResult {
   extractionStatus: 'EXTRACTED' | 'OCR_REQUIRED' | 'FAILED';
@@ -80,10 +81,19 @@ export class TextExtractor {
     let totalCharacters = 0;
     let scannedPagesCount = 0;
 
-    // Analyze each page for text density
+    // Analyze each page for text density (converting legacy Kruti Dev Hindi glyphs to Unicode when detected)
     for (let i = 0; i < totalPages; i++) {
       const pageNum = i + 1;
-      const text = rawPagesText[i] || '';
+      const rawText = rawPagesText[i] || '';
+      const legacy = convertLegacyHindiText(rawText);
+      const text = legacy.converted ? legacy.text : rawText;
+      if (legacy.converted) {
+        logger.info('Converted legacy Kruti Dev Hindi PDF text to Unicode Devanagari', {
+          documentId,
+          pageNumber: pageNum,
+          convertedTokens: legacy.convertedTokens,
+        });
+      }
       const charCount = text.length;
       totalCharacters += charCount;
 

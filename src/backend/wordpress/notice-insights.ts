@@ -222,6 +222,7 @@ export function buildNoticeSectionsHtml(params: {
   noticeTitle: string;
   officialSite: string;
   notificationUrl: string;
+  totalVacancies?: string | null;
 }): string[] {
   const { kind, facts, organization, officialSite } = params;
   const siteLink = officialSite
@@ -248,7 +249,7 @@ export function buildNoticeSectionsHtml(params: {
   if (facts.qualificationText) rows.push(['Qualification', tidyLongValue(facts.qualificationText)]);
   if (kind === 'WALK_IN') {
     rows.push(['Interview Date', facts.interviewDate || 'Official PDF me di gayi schedule table dekhein']);
-    rows.push(['Vacancy', NOT_IN_NOTICE]);
+    rows.push(['Vacancy', params.totalVacancies && String(params.totalVacancies).trim() ? String(params.totalVacancies).trim() : NOT_IN_NOTICE]);
     rows.push(['Age Limit', NOT_IN_NOTICE]);
     rows.push(['Last Date', 'Online form nahi; seedha walk-in interview']);
   }
