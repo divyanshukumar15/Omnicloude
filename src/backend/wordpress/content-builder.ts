@@ -145,6 +145,7 @@ export function buildVerifiedBoxHtml(params: {
   officialNotificationUrl: string;
   sourceBodyName: string | null;
   verifiedAt: string | null;
+  applicationsClosed?: boolean;
 }): string[] {
   const url = safeHttpUrl(params.officialNotificationUrl);
   if (!url) {
@@ -159,7 +160,19 @@ export function buildVerifiedBoxHtml(params: {
   const site = `${parsed.protocol}//${parsed.host}`;
   const verifiedDate = formatIstDate(params.verifiedAt);
   const source = (params.sourceBodyName || '').trim();
+  const closed = Boolean(params.applicationsClosed);
   const row = 'margin:0 0 4px;';
+  if (closed) {
+    return [
+      `  <div class="omnihub-verified-box omnihub-verified-box--closed" style="${BOX_BASE_STYLE}border:2px solid #9a6700;background:#fff8c5;color:#1f2328;">`,
+      `    <p style="margin:0 0 8px;font-weight:700;color:#9a6700;">&#9201; Applications Closed &mdash; Archived Official Record</p>`,
+      ...(source ? [`    <p style="${row}"><strong>Source:</strong> ${escapeHtml(source)}</p>`] : []),
+      `    <p style="${row}"><strong>Official website:</strong> <a href="${escapeHtml(site)}" target="_blank" rel="noopener noreferrer" style="color:#0a58ca;">${escapeHtml(domain)}</a></p>`,
+      ...(verifiedDate ? [`    <p style="${row}"><strong>Last verified:</strong> ${escapeHtml(verifiedDate)} (IST)</p>`] : []),
+      `    <p style="margin:10px 0 0;"><a class="omnihub-pdf-archived" href="${escapeHtml(url)}" target="_blank" rel="noopener noreferrer" style="display:inline-block;max-width:100%;box-sizing:border-box;padding:9px 16px;border-radius:6px;background:#57606a;color:#ffffff;font-weight:600;text-decoration:none;text-align:center;">View Archived Notice (Closed)</a></p>`,
+      `  </div>`,
+    ];
+  }
   return [
     `  <div class="omnihub-verified-box" style="${BOX_BASE_STYLE}border:2px solid #1a7f37;background:#f0fff4;color:#1f2328;">`,
     `    <p style="margin:0 0 8px;font-weight:700;color:#1a7f37;">&#10004; Official source se verified <span style="font-weight:400;">(Verified from official source)</span></p>`,
@@ -525,7 +538,12 @@ export function buildWordPressJobContent(input: WordPressBuildContentInput): For
   htmlSections.splice(
     2,
     0,
-    ...buildVerifiedBoxHtml({ officialNotificationUrl, sourceBodyName, verifiedAt: input.verifiedAt ?? null }),
+    ...buildVerifiedBoxHtml({
+      officialNotificationUrl,
+      sourceBodyName,
+      verifiedAt: input.verifiedAt ?? null,
+      applicationsClosed: jobPosting.applicationsClosed,
+    }),
     ...(hasQuickFacts ? buildQuickDatesLinksHtml(quickRows) : [])
   );
 

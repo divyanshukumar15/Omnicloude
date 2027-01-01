@@ -100,12 +100,14 @@ describe('JobPosting schema', () => {
     assert.equal(build(f).jobPostingStatus, 'MISSING_FIELDS');
   });
 
-  it('expired: page kept, Applications Closed shown, archived PDF label, no schema, no apply steps', () => {
+  it('expired: page kept, Applications Closed shown, archived box & PDF label, no schema, no apply steps', () => {
     const out = build(jobFields(), 'NOTIFICATION', new Date('2027-01-02T05:00:00Z'));
     assert.equal(out.jobPostingStatus, 'EXPIRED');
     assert.equal(out.hasJobPosting, false);
+    assert.ok(out.htmlContent.includes('omnihub-verified-box--closed'));
     assert.ok(out.htmlContent.includes('Applications Closed'));
     assert.ok(out.htmlContent.includes('View Archived Notice (Closed)'));
+    assert.ok(!out.htmlContent.includes('Official Notification Dekhein'));
     assert.ok(!out.htmlContent.includes('>Download PDF<'));
     assert.ok(!out.htmlContent.includes('<h2>How to Apply</h2>'));
     assert.ok(!out.htmlContent.includes('<summary style="cursor:pointer;font-weight:600;font-size:17px;">How to Apply</summary>'));
