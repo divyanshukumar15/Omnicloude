@@ -1,0 +1,115 @@
+name: WordPress Manage
+
+on:
+  workflow_dispatch:
+    inputs:
+      action:
+        description: "WordPress action to run via SSH / WP-CLI"
+        required: true
+        default: audit
+        type: choice
+        options:
+          - audit
+          - deploy-plugins
+          - fix-favicon
+          - flush-cache
+
+permissions:
+  contents: read
+
+concurrency:
+  group: wp-manage
+  cancel-in-progress: false
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Validate WordPress SSH secrets
+        env:
+          WP_HOST: ${{ secrets.WP_HOST }}
+          WP_USER: ${{ secrets.WP_USER }}
+          WP_SSH_KEY: ${{ secrets.WP_SSH_KEY }}
+        run: |
+          set -euo pipefail
+          if [ -z "$WP_HOST" ] || [ -z "$WP_USER" ] || [ -z "$WP_SSH_KEY" ]; then
+            echo "::error::Missing required secrets. Configure WP_HOST, WP_PORT (default 65002), WP_USER, and WP_SSH_KEY in Settings > Secrets and variables > Actions."
+            exit 1
+          fi
+
+      - name: Upload mu-plugins (when action=deploy-plugins)
+        if: github.event.inputs.action == 'deploy-plugins'
+        uses: appleboy/scp-action@v0.1.7
+        with:
+          host: ${{ secrets.WP_HOST }}
+          username: ${{ secrets.WP_USER }}
+          key: ${{ secrets.WP_SSH_KEY }}
+          port: ${{ secrets.WP_PORT || 65002 }}
+          source: "wordpress-plugin/omnihub-govjobs-meta.php,wordpress-plugin/omnihub-brand-ux.php"
+          target: "domains/omnihubdaily.com/public_html/wp-content/mu-plugins/"
+          strip_components: 1
+
+      - name: Run WordPress action via SSH / WP-CLI
+        uses: appleboy/ssh-action@v1.2.0
+        with:
+          host: ${{ secrets.WP_HOST }}
+          username: ${{ secrets.WP_USER }}
+          key: ${{ secrets.WP_SSH_KEY }}
+          port: ${{ secrets.WP_PORT || 65002 }}
+          command_timeout: 5m
+          script: |
+            set -euo pipefail
+            if [ -d "$HOME/domains/omnihubdaily.com/public_html" ]; then
+              WP_ROOT="$HOME/domains/omnihubdaily.com/public_html"
+            elif [ -d "$HOME/public_html" ]; then
+              WP_ROOT="$HOME/public_html"
+            else
+              echo "::error::WordPress root directory not found under $HOME"
+              exit 1
+            fi
+            cd "$WP_ROOT"
+            echo "WP_ROOT=$WP_ROOT"
+
+            ACTION="${{ github.event.inputs.action }}"
+            if [ "$ACTION" = "deploy-plugins" ]; then
+              mkdir -p wp-content/mu-plugins
+              ls -la wp-content/mu-plugins/
+              php -l wp-content/mu-plugins/omnihub-govjobs-meta.php
+              php -l wp-content/mu-plugins/omnihub-brand-ux.php
+              command -v wp >/dev/null && wp cache flush || true
+              echo "DEPLOY_PLUGINS: OK"
+            elif [ "$ACTION" = "flush-cache" ]; then
+              command -v wp >/dev/null && wp cache flush || echo "wp-cli not found"
+              command -v wp >/dev/null && wp litespeed-purge all 2>/dev/null || true
+              echo "FLUSH_CACHE: OK"
+            elif [ "$ACTION" = "fix-favicon" ]; then
+              if command -v wp >/dev/null; then
+                ICON=$(wp option get site_icon || true)
+                echo "current site_icon=$ICON"
+              fi
+              ls -la favicon.ico 2>/dev/null || echo "favicon.ico missing at docroot"
+            else
+              echo "=== WP Core & Theme ==="
+              command -v wp >/dev/null && wp core version || true
+              command -v wp >/dev/null && wp theme list --status=active || true
+              echo "=== Active Plugins ==="
+              command -v wp >/dev/null && wp plugin list --status=active --fields=name,version || true
+              echo "=== mu-plugins ==="
+              ls -la wp-content/mu-plugins/ 2>/dev/null || echo "no mu-plugins dir"
+              echo "=== Site Icon & Favicon ==="
+              command -v wp >/dev/null && echo "site_icon=$(wp option get site_icon || echo none)" || true
+              ls -la favicon.ico 2>/dev/null || echo "no favicon.ico"
+              echo "=== Recent Posts Audit (PDF-url=1 / Related / Duplicate Check) ==="
+              if command -v wp >/dev/null; then
+                PREFIX=$(wp db prefix)
+                wp db query "SELECT ID, post_status, post_title, (post_content LIKE '%PDF-url=1%') AS has_pdf_url_bug, (post_content LIKE '%No related posts%') AS has_no_related, (post_content LIKE '%omnihub-verified-box%') AS has_verified_box FROM ${PREFIX}posts WHERE post_type='post' AND post_status IN ('publish','draft') ORDER BY ID DESC LIMIT 20;" 2>/dev/null || true
+                echo "=== Posts Missing Featured Image (publish count) ==="
+                wp db query "SELECT COUNT(*) AS missing_featured FROM ${PREFIX}posts p LEFT JOIN ${PREFIX}postmeta m ON p.ID=m.post_id AND m.meta_key='_thumbnail_id' WHERE p.post_type='post' AND p.post_status='publish' AND (m.meta_value IS NULL OR m.meta_value='' OR m.meta_value='0');" 2>/dev/null || true
+                echo "=== Check Post Count with PDF-url=1 ==="
+                wp db query "SELECT COUNT(*) AS pdf_url_bug_count FROM ${PREFIX}posts WHERE post_type='post' AND post_status IN ('publish','draft') AND post_content LIKE '%PDF-url=1%';" 2>/dev/null || true
+              fi
+              echo "AUDIT: DONE"
+            fi
