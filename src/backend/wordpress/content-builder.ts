@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import { detectNoticeKind, extractNoticeFacts, buildNoticeSectionsHtml, buildEvidenceTableHtml, buildInternalLinksHtml, buildFriendlyTitle, cleanOcrText, isPastDmy, shortOrgName, KIND_CATEGORY, slugifyCategory } from './notice-insights.ts';
+import { detectNoticeKind, extractNoticeFacts, buildNoticeSectionsHtml, buildEvidenceTableHtml, buildInternalLinksHtml, buildFriendlyTitle, buildNoticeLead, cleanOcrText, isPastDmy, shortOrgName, KIND_CATEGORY, slugifyCategory } from './notice-insights.ts';
 import crypto from 'node:crypto';
 import type { ApplicationFeeStructure } from '../extraction/types.ts';
 import type {
@@ -363,8 +363,8 @@ export function buildWordPressJobContent(input: WordPressBuildContentInput): For
   const kind = detectNoticeKind({ noticeCategory: input.noticeCategory, title: recruitmentTitle, text: documentText, isNoticeDoc });
   const noticeFacts = isNoticeDoc || kind === 'WALK_IN' ? extractNoticeFacts(kind, documentText) : {};
   const postTitle = buildFriendlyTitle({ organization, rawTitle: recruitmentTitle, kind, advt: fields.advertisement_number?.value ? String(fields.advertisement_number.value) : null, nextStage: (noticeFacts as { nextStage?: string }).nextStage ?? null });
-  const excerpt = isNoticeDoc
-    ? `${organization} ne is update ki official soochna jaari kar di hai. Is post me zaroori tareekhen, candidates ke agle kadam aur official PDF ka direct link diya gaya hai.`
+  const excerpt = (isNoticeDoc || kind === 'WALK_IN')
+    ? buildNoticeLead(kind, organization, noticeFacts as any)
     : `${organization} has released official notification ${advtNumber} for ${recruitmentTitle} (${totalVacancies} vacancies). Last date to apply: ${lastDate}.`;
 
   // Category-wise vacancy breakdown rows if present

@@ -245,11 +245,11 @@ export function buildNoticeSectionsHtml(params: {
   if (facts.responseStart && facts.responseEnd) rows.push(['Response Sheet Available', `${facts.responseStart} se ${facts.responseEnd} tak`]);
   if (facts.department) rows.push(['Department', facts.department]);
   if (facts.salary) rows.push(['Salary / Remuneration', facts.salary]);
-  if (facts.qualificationText) rows.push(['Qualification', facts.qualificationText]);
+  if (facts.qualificationText) rows.push(['Qualification', tidyLongValue(facts.qualificationText)]);
   if (kind === 'WALK_IN') {
     rows.push(['Interview Date', facts.interviewDate || 'Official PDF me di gayi schedule table dekhein']);
-    rows.push(['Vacancy', 'Notice me sankhya nahi di gayi']);
-    rows.push(['Age Limit', 'Notice me nahi di gayi']);
+    rows.push(['Vacancy', NOT_IN_NOTICE]);
+    rows.push(['Age Limit', NOT_IN_NOTICE]);
     rows.push(['Last Date', 'Online form nahi; seedha walk-in interview']);
   }
   if (facts.reportingTime) rows.push(['Reporting Time', facts.reportingTime]);
@@ -460,4 +460,38 @@ export function buildFriendlyTitle(params: { organization: string; rawTitle: str
   const kw = kindWord[params.kind];
   const withKind = kw && !kw.test(lead) && suffix[params.kind] ? `${lead}: ${suffix[params.kind]}` : lead;
   return withKind.length > 120 ? withKind.slice(0, 118).replace(/[\s,;:–-]+\S*$/, '') + '…' : withKind;
+}
+
+/** Standard wording when the official notice genuinely does not state a detail (never used for extraction failures). */
+export const NOT_IN_NOTICE = 'Official notification में यह detail स्पष्ट रूप से नहीं दी गई।';
+
+/** Fix OCR spacing (" ," " /") and keep long verbatim notice text readable: cut at a sentence boundary. */
+export function tidyLongValue(raw: string, max = 220): string {
+  let t = String(raw || '').replace(/\s+/g, ' ').replace(/\s+([,.;:)])/g, '$1').replace(/\(\s+/g, '(').replace(/\s*\/\s*/g, '/').trim();
+  if (t.length <= max) return t;
+  const cut = t.slice(0, max);
+  const end = Math.max(cut.lastIndexOf('. '), cut.lastIndexOf('; '));
+  t = (end > 80 ? cut.slice(0, end + 1) : cut.replace(/[\s,;:]+\S*$/, '') + '…');
+  return `${t} (poori shart official PDF me dekhein)`;
+}
+
+/** Status-aware lead sentence for notice-type posts, so expired/closed updates never read as live. */
+export function buildNoticeLead(kind: NoticeKind, organization: string, facts: NoticeFacts): string {
+  const f = facts as Record<string, any>;
+  if (kind === 'WALK_IN') {
+    if (f.interviewDate && isPastDmy(String(f.interviewDate)))
+      return `${organization} ka yeh walk-in interview ${f.interviewDate} ko ho chuka hai. Yeh notice ab active nahi hai; record ke liye details neeche di gayi hain.`;
+    return f.interviewDate
+      ? `${organization} ne ${f.interviewDate} ko walk-in interview ki official soochna di hai. Eligibility, venue, reporting time aur official PDF ka link neeche hai.`
+      : `${organization} ne walk-in interview ki official soochna di hai. Date aur venue official PDF ke anusaar neeche diye gaye hain.`;
+  }
+  if (kind === 'RESULT')
+    return `${organization} ne result / shortlist jaari kiya hai.` + (f.qualifiedCount ? ` Kul ${f.qualifiedCount} candidates qualify hue hain.` : '') + (f.nextStage ? ` Agla stage: ${f.nextStage}.` : '') + ' Official PDF ka direct link neeche hai.';
+  if (kind === 'ANSWER_KEY') {
+    if (f.objectionEnd && isPastDmy(String(f.objectionEnd)))
+      return `${organization} ki tentative answer key jaari hui thi. Objection window ${f.objectionEnd} ko band ho chuki hai; ab final answer key aur result ka intezaar hai.`;
+    return `${organization} ne tentative answer key jaari ki hai.` + (f.objectionEnd ? ` Objection ${f.objectionEnd} tak darj kar sakte hain.` : '') + ' Response sheet aur objection ka tareeka neeche hai.';
+  }
+  if (kind === 'ADMIT_CARD') return `${organization} ne admit card jaari kiya hai. Download ka tareeka aur official link neeche hai.`;
+  return `${organization} ne is update ki official soochna jaari ki hai. Zaroori tareekhen aur official PDF ka direct link neeche hai.`;
 }
