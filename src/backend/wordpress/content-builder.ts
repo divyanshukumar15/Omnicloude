@@ -3,6 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
+import { detectNoticeKind, extractNoticeFacts, buildNoticeSectionsHtml, buildEvidenceTableHtml, buildInternalLinksHtml, buildFriendlyTitle, buildNoticeLead, buildRecruitmentLead, isWeakRecruitmentTitle, cleanOcrText, isPastDmy, shortOrgName, KIND_CATEGORY, slugifyCategory } from './notice-insights.ts';
 import crypto from 'node:crypto';
 import type { ApplicationFeeStructure } from '../extraction/types.ts';
 import type {
@@ -244,6 +245,10 @@ function isoToIndian(x: string): string {
   return m ? `${m[3]}/${m[2]}/${m[1]}` : x;
 }
 
+function shortOrgNameSafe(name: string): string {
+  return name.length > 40 ? name.slice(0, 40) : name;
+}
+
 export function resolveWordPressSectionCategory(noticeCategory?: string | null): string {
   const normalized = (noticeCategory || 'NOTIFICATION').trim().toUpperCase();
   if (normalized === 'ADMIT_CARD' || normalized === 'ADMIT CARD') {
@@ -308,7 +313,7 @@ export function buildWordPressJobContent(input: WordPressBuildContentInput): For
     /\b(?:hereby|pursuant to|with reference to|applications are invited)\b/i.test(rawOrg);
   const titleCase = (x: string) => x.replace(/\b\w/g, (c) => c.toUpperCase());
   const distM = /-dist-([a-z-]+)/.exec(sid), courtM = /-dcourt-([a-z-]+)/.exec(sid);
-  const sourceBodyFallback = (input.sourceBodyName || '').trim();
+  const srcName = String(input.sourceBodyName || '').replace(/\s+/g, ' ').trim();
   const derivedOrg =
     srcKey
       ? knownOrgs[srcKey]
@@ -316,8 +321,12 @@ export function buildWordPressJobContent(input: WordPressBuildContentInput): For
       ? `District Administration, ${titleCase(distM[1].replace(/-/g, ' '))}`
       : courtM
       ? `District Court, ${titleCase(courtM[1].replace(/-/g, ' '))}`
-      : sourceBodyFallback;
-  let organization = orgLooksBroken ? (derivedOrg || rawOrg || 'Official Government Organization') : rawOrg;
+      : srcName;
+  const rawNonLatin = !!rawOrg && !/[A-Za-z]{3}/.test(rawOrg);
+  let organization =
+    orgLooksBroken || rawNonLatin
+      ? (derivedOrg || srcName || rawOrg || 'Official Government Organization')
+      : rawOrg;
   if (organization === organization.toUpperCase() && organization.length > 6) organization = organization.toLowerCase().replace(/\b\w/g, (c) => c.toUpperCase());
   const recruitmentTitle = String(
     fields.recruitment_title?.value || 'Official Recruitment Notification'
@@ -338,11 +347,12 @@ export function buildWordPressJobContent(input: WordPressBuildContentInput): For
     : 'Refer Official Notification';
   const examDate = fields.exam_date?.value
     ? isoToIndian(String(fields.exam_date.value).trim())
-    : 'To Be Notified';
+    : 'Not Specified';
 
-  const qualification = fields.educational_qualification?.value
-    ? String(fields.educational_qualification.value).trim()
-    : 'Refer Official Notification';
+  const qualRaw = cleanOcrText(fields.educational_qualification?.value ? String(fields.educational_qualification.value) : '');
+  // A fragment ("claimed. In the absence of...") is OCR spill-over, not a qualification.
+  const qualOk = qualRaw.length >= 6 && !/^[a-z]/.test(qualRaw) && /\b(?:10th|12th|matric|intermediate|graduat|degree|diploma|iti|b\.?\s?[a-z]{1,4}\b|m\.?\s?[a-z]{1,4}\b|ph\.?\s?d|master|bachelor|pass|post\s*graduat|certificate|llb|mbbs|ca\b|engineering)/i.test(qualRaw);
+  const qualification = qualOk ? qualRaw : 'Refer Official Notification';
 
   const ageMin =
     fields.age_min?.value !== null && fields.age_min?.value !== undefined
@@ -367,9 +377,7 @@ export function buildWordPressJobContent(input: WordPressBuildContentInput): For
     ? String(fields.salary_pay_level.value).trim()
     : 'As per Government Pay Matrix';
 
-  const experience = fields.experience?.value
-    ? String(fields.experience.value).trim()
-    : null;
+  const experience = cleanOcrText(fields.experience?.value ? String(fields.experience.value) : '') || null;
 
   const selectionProcessList = Array.isArray(fields.selection_process?.value)
     ? fields.selection_process.value.map((s) => String(s).trim()).filter(Boolean)
@@ -403,17 +411,20 @@ export function buildWordPressJobContent(input: WordPressBuildContentInput): For
     }).externalIdentityKey;
 
   const shortTitle = recruitmentTitle.length > 120 ? recruitmentTitle.slice(0, 120).replace(/[\s,;:–-]+\S*$/, '') + '…' : recruitmentTitle;
-  const postTitle = `${organization}: ${shortTitle}${
-    fields.advertisement_number?.value && `${shortTitle}`.length < 100 ? ` (${fields.advertisement_number.value})` : ''
-  }`;
-
   const isNoticeDoc =
     (fields.total_vacancies?.value === null || fields.total_vacancies?.value === undefined) &&
     (fields.age_min?.value === null || fields.age_min?.value === undefined) &&
     (fields.age_max?.value === null || fields.age_max?.value === undefined);
-  const excerpt = isNoticeDoc
-    ? `${organization} ne "${recruitmentTitle.replace(/^\s*(?:subject|विषय)\s*[:\-–]+\s*[:\-–]*\s*/i, '')}" se judi official soochna jaari ki hai. Poori jaankari aur official PDF link neeche diya gaya hai.`
-    : `${organization} has released official notification ${advtNumber} for ${recruitmentTitle} (${totalVacancies} vacancies). Last date to apply: ${lastDate}.`;
+  const documentText = String(input.documentText || '');
+  const kind = detectNoticeKind({ noticeCategory: input.noticeCategory, title: recruitmentTitle, text: documentText, isNoticeDoc });
+  const noticeFacts = isNoticeDoc || kind === 'WALK_IN' ? extractNoticeFacts(kind, documentText) : {};
+  const postTitle0 = buildFriendlyTitle({ organization, rawTitle: recruitmentTitle, kind, advt: fields.advertisement_number?.value ? String(fields.advertisement_number.value) : null, nextStage: (noticeFacts as { nextStage?: string }).nextStage ?? null });
+  const postTitle = kind === 'RECRUITMENT' && (isWeakRecruitmentTitle(recruitmentTitle, organization) || isWeakRecruitmentTitle(postTitle0, organization))
+    ? `${shortOrgName(organization)} Bharti ${(/(20\d\d)/.exec(String(lastDate)) || /(20\d\d)/.exec(recruitmentTitle) || [, String(new Date().getFullYear())])[1]}${/^\d+$/.test(totalVacancies) ? `: ${totalVacancies} Pad` : ''}`
+    : postTitle0;
+  const excerpt = (isNoticeDoc || kind === 'WALK_IN')
+    ? buildNoticeLead(kind, organization, noticeFacts as any)
+    : buildRecruitmentLead({ organization, vacancies: totalVacancies, lastDate });
 
   // Category-wise vacancy breakdown rows if present
   const categoryBreakdown = fields.category_wise_vacancies?.value;
@@ -443,7 +454,7 @@ export function buildWordPressJobContent(input: WordPressBuildContentInput): For
     `<!-- omnihub-external-identity:${escapeHtml(externalIdentityKey)} -->`,
     `<article class="omnihub-govjob-notification" data-external-identity="${escapeHtml(externalIdentityKey)}" data-source-id="${escapeHtml(input.sourceId)}" data-recruitment-id="${escapeHtml(input.recruitmentId)}">`,
     `  <p class="omnihub-lead">${escapeHtml(excerpt)}</p>`,
-    `  <h2>Recruitment Overview</h2>`,
+    `  <h2>${isNoticeDoc ? 'Notice Overview' : 'Recruitment Overview'}</h2>`,
     `  <table class="omnihub-overview-table">`,
     `    <tbody>`,
     `      <tr><th>Recruiting Organization</th><td>${escapeHtml(organization)}</td></tr>`,
@@ -454,6 +465,19 @@ export function buildWordPressJobContent(input: WordPressBuildContentInput): For
     `    </tbody>`,
     `  </table>`,
   ];
+
+  if (isNoticeDoc || kind === 'WALK_IN') {
+    let noticeSite = '';
+    try { noticeSite = new URL(canonicalSourceUrl || officialNotificationUrl).origin; } catch { noticeSite = ''; }
+    const noticeHtml = buildNoticeSectionsHtml({ kind, facts: noticeFacts, organization, noticeTitle: recruitmentTitle, officialSite: noticeSite, notificationUrl: safeHttpUrl(officialNotificationUrl) });
+    if (isNoticeDoc) {
+      // The notice key-details table replaces the recruitment overview table for notices.
+      const start = htmlSections.findIndex((l) => l.includes('<h2>Notice Overview</h2>'));
+      const end = htmlSections.findIndex((l, i) => i > start && l.includes('</table>'));
+      if (start >= 0 && end > start) htmlSections.splice(start, end - start + 1);
+    }
+    htmlSections.push(...noticeHtml);
+  }
 
   if (categoryBreakdownRowsHtml) {
     htmlSections.push(
@@ -566,7 +590,7 @@ export function buildWordPressJobContent(input: WordPressBuildContentInput): For
 
   const hasLast = !!fields.application_last_date?.value;
   const hasVac = fields.total_vacancies?.value !== null && fields.total_vacancies?.value !== undefined;
-  const hasQual = !!fields.educational_qualification?.value;
+  const hasQual = qualOk;
   const hasAge = !!(ageMin || ageMax);
   const cleanTitle = recruitmentTitle.replace(/^\s*(?:subject|विषय)\s*[:\-–]+\s*[:\-–]*\s*/i, '');
   if (!isNoticeDoc && !jobPosting.applicationsClosed) {
@@ -595,7 +619,7 @@ export function buildWordPressJobContent(input: WordPressBuildContentInput): For
   if (hasAge) faq.push([`Age limit kya hai?`, `Age limit ${ageLimitText} hai.`]);
   if (hasQual) faq.push([`Yogyata (qualification) kya chahiye?`, qualification]);
   if (selectionProcessList.length) faq.push([`Selection kaise hoga?`, selectionProcessList.join(', ')]);
-  if (fields.exam_date?.value) faq.push([`Exam kab hai?`, `Exam ${examDate} ko hai.`]);
+  if (fields.exam_date?.value) { const examPast = /^\d{2}\/\d{2}\/\d{4}$/.test(String(examDate)) && isPastDmy(String(examDate)); faq.push(examPast ? [`Exam kab hua tha?`, `Exam ${examDate} ko ho chuka hai.`] : [`Exam kab hai?`, `Exam ${examDate} ko hai.`]); }
   if (applicationFee !== 'As per Official Notification') faq.push([`Application fee kitni hai?`, applicationFee]);
   if (officialSite) faq.push([`Official website kya hai?`, officialSite]);
   if (faq.length >= 2) {
@@ -625,6 +649,29 @@ export function buildWordPressJobContent(input: WordPressBuildContentInput): For
       `  </table>`
     );
   }
+
+  const ev = (label: string, key: keyof typeof fields, value: string | null) => {
+    const fv = fields[key] as { value?: unknown; evidence?: { page_number?: number | null } } | undefined;
+    return { label, value: value || '', page: fv?.value !== null && fv?.value !== undefined && fv?.value !== '' ? fv?.evidence?.page_number ?? null : null };
+  };
+  htmlSections.push(
+    ...buildEvidenceTableHtml(
+      [
+        ev('Organization', 'organization', organization),
+        ev('Advertisement No.', 'advertisement_number', fields.advertisement_number?.value ? advtNumber : null),
+        ev('Total Vacancies', 'total_vacancies', hasVac ? totalVacancies : null),
+        ev('Apply Start', 'application_start_date', fields.application_start_date?.value ? startDate : null),
+        ev('Last Date', 'application_last_date', hasLast ? lastDate : null),
+        ev('Exam Date', 'exam_date', fields.exam_date?.value ? examDate : null),
+        ev('Age Limit', 'age_max', hasAge ? ageLimitText : null),
+        ev('Qualification', 'educational_qualification', hasQual && qualification !== 'Refer Official Notification' ? qualification : null),
+      ],
+      safeHttpUrl(officialNotificationUrl)
+    )
+  );
+  const orgCategoryName = orgLooksBroken && !derivedOrg ? null : organization;
+  const isBihar = /BIHAR|-BPSC|-BSSC|-BTSC|-DIST-|-DCOURT-|NIT-PATNA|PATNA/i.test(input.sourceId);
+  htmlSections.push(...buildInternalLinksHtml({ siteUrl: site.siteUrl, kind, isBihar, orgSlug: orgCategoryName ? slugifyCategory(orgCategoryName) : null, orgName: orgCategoryName ? shortOrgName(orgCategoryName) : null }));
 
   const officialPdfRow = jobPosting.applicationsClosed
     ? `      <tr><th>Archived Notification PDF</th><td><a class="omnihub-pdf-archived" href="${escapeHtml(officialNotificationUrl)}" target="_blank" rel="noopener noreferrer">View Archived Notice (Closed)</a></td></tr>`
@@ -656,12 +703,17 @@ export function buildWordPressJobContent(input: WordPressBuildContentInput): For
     .replace(/<h2>Important Dates<\/h2>\s*<table[^>]*>\s*(?:<tbody>\s*)?(?:<\/tbody>\s*)?<\/table>/g, '')
     .replace(/<h2>Eligibility Criteria &amp; Age Limit<\/h2>\s*<ul>\s*<\/ul>/g, '');
 
-  const sectionCategory = resolveWordPressSectionCategory(input.noticeCategory);
+  const sectionCategory = KIND_CATEGORY[kind];
+  const isRecruitmentPost = kind === 'RECRUITMENT' || kind === 'WALK_IN';
   const defaultCategories = [
     sectionCategory,
-    'Government Jobs',
-    organization,
-    input.sourceId.includes('CENTRAL') ? 'Central Government Jobs' : 'State Government Jobs',
+    ...(isRecruitmentPost ? ['Government Jobs'] : []),
+    ...(orgCategoryName ? [orgCategoryName] : []),
+    // Result / Answer Key / Admit Card / Notice never go into job-listing categories.
+    ...(isBihar ? ['Bihar Jobs'] : input.sourceId.includes('JHARKHAND') ? ['Jharkhand Jobs'] : []),
+    ...(isRecruitmentPost && !isBihar && !input.sourceId.includes('JHARKHAND')
+      ? [input.sourceId.includes('CENTRAL') ? 'Central Government Jobs' : 'State Government Jobs']
+      : []),
   ];
 
   const categoryNames = Array.from(

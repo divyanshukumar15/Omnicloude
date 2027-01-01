@@ -1171,7 +1171,8 @@ describe('WordPress Publishing Layer End-to-End & Mocked REST Server Tests', () 
       noticeCategory: 'ADMIT_CARD',
     });
     assert.ok(admitPost.categoryNames.includes('Admit Card'));
-    assert.ok(admitPost.categoryNames.includes('Government Jobs'));
+    assert.ok(!admitPost.categoryNames.includes('Government Jobs'));
+    assert.ok(!admitPost.categoryNames.includes('Central Government Jobs'));
 
     // G. Env-gated real WordPress check (runs only when all OMNIHUB_WP_* creds are configured)
     const wpUrl = (process.env.OMNIHUB_WP_URL || '').trim();

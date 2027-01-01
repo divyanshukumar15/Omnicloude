@@ -181,6 +181,8 @@ export interface WordPressBuildContentInput {
   verifiedAt?: string | null;
   /** Public-site settings override (tests); defaults to getPublicSiteConfig(). */
   siteConfig?: Partial<PublicSiteConfig>;
+  /** Text of the official document (all pages), used for notice facts (objection window, next stage). */
+  documentText?: string | null;
 }
 
 export interface WordPressReadinessReport {

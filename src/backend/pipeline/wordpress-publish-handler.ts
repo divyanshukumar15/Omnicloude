@@ -225,6 +225,7 @@ export class WordPressPublishStageHandler
         // "Last verified" = when the official document was fetched from the official source (stored;
         // deterministic across retries so the payload hash only changes when the document does).
         verifiedAt: identityContext.fetchedAt,
+        documentText: this.loadDocumentText(evalTarget.documentId),
       });
     let formatted = buildContent();
     const ownExternalIdentityKey = formatted.externalIdentityKey;
@@ -782,6 +783,19 @@ export class WordPressPublishStageHandler
    * Identity inputs come from the stored document / adapter listing, never from AI- or OCR-extracted
    * URLs: source URL = document canonical URL, listing advt no. = source_documents.metadata_json.
    */
+  private loadDocumentText(documentId: string | null | undefined): string {
+    if (!documentId) return '';
+    try {
+      return getRepositories()
+        .documents.getPages(documentId)
+        .map((p) => p.extracted_text || '')
+        .join('\n')
+        .slice(0, 60000);
+    } catch {
+      return '';
+    }
+  }
+
   private resolveIdentityContext(
     target: PublishingEvaluationTarget,
     fields: StructuredRecruitmentData,
