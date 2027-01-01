@@ -12,7 +12,7 @@ import type {
   WordPressIdentityInput,
 } from './types.ts';
 import type { StructuredRecruitmentData } from '../extraction/types.ts';
-import { buildPublisherOrganizationJsonLd, decideJobPosting, jobPostingScriptTag } from './job-posting-schema.ts';
+import { buildPublisherOrganizationJsonLd, decideJobPosting, jobPostingScriptTag, todayInIndia } from './job-posting-schema.ts';
 import { getPublicSiteConfig, type PublicSiteConfig } from './site-config.ts';
 
 function sanitizeSlugSegment(input: string, maxLen = 36): string {
@@ -525,7 +525,20 @@ export function buildWordPressJobContent(input: WordPressBuildContentInput): For
     (input.sourceBodyName || '').trim() || String(fields.organization?.value || '').trim() || null;
   const quickRows: Array<[string, string, string | null]> = [];
   if (fields.application_start_date?.value) quickRows.push(['Apply Start', startDate, null]);
-  if (fields.application_last_date?.value) quickRows.push(['Last Date', lastDate, null]);
+  let closingSoonBadge = '';
+  const rawLastIso = String(fields.application_last_date?.value || '').trim();
+  if (fields.application_last_date?.value) {
+    quickRows.push(['Last Date', lastDate, null]);
+    if (!isNoticeDoc && !jobPosting.applicationsClosed && /^\d{4}-\d{2}-\d{2}$/.test(rawLastIso)) {
+      const todayIso = todayInIndia(input.now);
+      const daysLeft = Math.round((Date.parse(rawLastIso) - Date.parse(todayIso)) / 86400000);
+      if (daysLeft === 0) {
+        closingSoonBadge = 'Last Day Today! Aaj last date hai.';
+      } else if (daysLeft > 0 && daysLeft <= 3) {
+        closingSoonBadge = `Closing Soon: Sirf ${daysLeft} din bache`;
+      }
+    }
+  }
   if (fields.exam_date?.value) quickRows.push(['Exam Date', examDate, null]);
   const safeApplyUrl = safeHttpUrl(applyUrl);
   const safeNotificationUrl = safeHttpUrl(officialNotificationUrl);
@@ -535,6 +548,9 @@ export function buildWordPressJobContent(input: WordPressBuildContentInput): For
   if (safeApplyUrl && safeApplyUrl !== safeNotificationUrl && !jobPosting.applicationsClosed) {
     quickRows.push(['Apply Online', 'Official Apply Link', safeApplyUrl]);
   }
+  const closingSoonHtml = closingSoonBadge
+    ? [`  <p class="omnihub-closing-soon" style="${BOX_BASE_STYLE}border:1px solid #d29922;background:#fff8c5;color:#7a4f01;font-weight:700;">&#9200; ${escapeHtml(closingSoonBadge)}</p>`]
+    : [];
   htmlSections.splice(
     2,
     0,
@@ -544,6 +560,7 @@ export function buildWordPressJobContent(input: WordPressBuildContentInput): For
       verifiedAt: input.verifiedAt ?? null,
       applicationsClosed: jobPosting.applicationsClosed,
     }),
+    ...closingSoonHtml,
     ...(hasQuickFacts ? buildQuickDatesLinksHtml(quickRows) : [])
   );
 

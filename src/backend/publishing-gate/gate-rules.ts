@@ -39,6 +39,27 @@ function advtAppearsInText(listingAdvt: string, pages: Array<{ extractedText: st
   return false;
 }
 
+/**
+ * Detects OCR lookalike drift in alphanumeric advertisement numbers (e.g. "WI/2026" vs "W1/2026"
+ * or "O3/2026" vs "03/2026") without mutating the official PDF value shown to users.
+ */
+export function isOcrLookalikeAdvtMismatch(
+  a: string | null | undefined,
+  b: string | null | undefined
+): boolean {
+  const compact = (v: string | null | undefined) =>
+    String(v || '')
+      .replace(/[०-९]/g, (d) => String('०१२३४५६७८९'.indexOf(d)))
+      .toUpperCase()
+      .replace(/^(?:ADVT\.?|NO\.?|NOTIFICATION|विज्ञापन|सं\.?|संख्या|\s)+/g, '')
+      .replace(/[^A-Z0-9]/g, '');
+  const fold = (s: string) => s.replace(/[IL]/g, '1').replace(/O/g, '0');
+  const ca = compact(a);
+  const cb = compact(b);
+  if (!ca || !cb || ca === cb) return false;
+  return fold(ca) === fold(cb);
+}
+
 export interface GateRuleCheckContext {
   target: PublishingEvaluationTarget;
   fields: StructuredRecruitmentData;
@@ -882,7 +903,11 @@ export class GateRules {
     const listingAdvt = normalizeAdvtNo(listing.advertisementNumber);
     const extractedRaw = ctx.fields.advertisement_number?.value;
     const extractedAdvt = normalizeAdvtNo(extractedRaw === null || extractedRaw === undefined ? null : String(extractedRaw));
-    if (listingAdvt && extractedAdvt && listingAdvt !== extractedAdvt && !advtAppearsInText(listingAdvt, ctx.pages || [])) {
+    if (isOcrLookalikeAdvtMismatch(listing.advertisementNumber, extractedRaw === null || extractedRaw === undefined ? null : String(extractedRaw))) {
+      warnings.push(
+        `ADVT_OCR_LOOKALIKE_MISMATCH: listing "${listing.advertisementNumber}" vs PDF "${String(extractedRaw)}"`
+      );
+    } else if (listingAdvt && extractedAdvt && listingAdvt !== extractedAdvt && !advtAppearsInText(listingAdvt, ctx.pages || [])) {
       mismatches.push(`advertisement number: listing ${listing.advertisementNumber} vs PDF ${String(extractedRaw)}`);
     }
 
