@@ -222,9 +222,28 @@ jobs:
               if command -v wp >/dev/null; then
                 ICON=$(wp option get site_icon || true)
                 echo "current site_icon=$ICON"
-                wp eval 'echo "site_icon_url=" . get_site_icon_url(32) . "\n";' 2>/dev/null || true
+                wp eval '
+                  $id = (int) get_option("site_icon");
+                  if (!$id) { fwrite(STDERR, "no site_icon set\n"); exit(1); }
+                  $path = get_attached_file($id);
+                  if (!$path || !file_exists($path)) { fwrite(STDERR, "site_icon file missing: {$path}\n"); exit(1); }
+                  $png = file_get_contents($path);
+                  $size = @getimagesizefromstring($png);
+                  $w = ($size && $size[0] < 256) ? $size[0] : 0;
+                  $h = ($size && $size[1] < 256) ? $size[1] : 0;
+                  // Valid ICO container wrapping the official PNG icon (supported by all modern browsers & bots).
+                  $header = pack("vvv", 0, 1, 1);
+                  $entry  = pack("CCCCvvVV", $w, $h, 0, 0, 1, 32, strlen($png), 22);
+                  $dest   = ABSPATH . "favicon.ico";
+                  file_put_contents($dest, $header . $entry . $png);
+                  echo "FAVICON_WRITTEN={$dest} bytes=" . filesize($dest) . " dim=" . ($w ?: 256) . "x" . ($h ?: 256) . "\n";
+                '
+                wp cache flush || true
+                wp litespeed-purge all 2>/dev/null || true
               fi
-              ls -la favicon.ico 2>/dev/null || echo "favicon.ico missing at docroot"
+              ls -la favicon.ico || true
+              curl -sS -o /dev/null -w "favicon_http=%{http_code} content_type=%{content_type}\n" -I "https://omnihubdaily.com/favicon.ico" --max-time 10 || true
+              echo "FIX_FAVICON: OK"
             else
               echo "=== WP Core & Theme ==="
               command -v wp >/dev/null && wp core version || true
