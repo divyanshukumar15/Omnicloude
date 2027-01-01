@@ -59,7 +59,7 @@ echo "env now:"; grep '^GOOGLE_INDEXING' "$ENV"
 ok=0
 for i in $(seq 1 18); do
   sleep 10
-  if curl -fsS --max-time 5 http://127.0.0.1:3000/api/health >/dev/null 2>&1; then ok=1; break; fi
+  if curl -fsS --max-time 5 http://127.0.0.1:3000/health >/dev/null 2>&1; then ok=1; break; fi
 done
 docker ps --filter name=omnihub --format '{{.Names}} {{.Image}} {{.Status}}'
 docker logs --tail 30 omnihub 2>&1 | grep -viE 'key|token|secret|password'
@@ -76,5 +76,5 @@ docker tag omnihub:prev omnihub:latest
 /opt/omnihub-recreate.sh
 sleep 60
 docker ps --filter name=omnihub --format '{{.Names}} {{.Image}} {{.Status}}'
-curl -fsS --max-time 5 http://127.0.0.1:3000/api/health >/dev/null 2>&1 && echo "RESULT: ROLLED BACK, old app healthy." || echo "RESULT: ROLLED BACK, old app health check also failing."
+curl -fsS --max-time 5 http://127.0.0.1:3000/health >/dev/null 2>&1 && echo "RESULT: ROLLED BACK, old app healthy." || echo "RESULT: ROLLED BACK, old app health check also failing."
 exit 2

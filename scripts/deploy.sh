@@ -8,7 +8,7 @@ set -u
 REPO=/opt/omnihub
 LOG=/opt/omnihub-deploy.log
 RECREATE=/opt/omnihub-recreate.sh
-HEALTH_URL=http://127.0.0.1:3000/api/health
+HEALTH_URL=http://127.0.0.1:3000/health
 
 # Redact anything that looks like a secret before it reaches the console or the log.
 redact() {
@@ -92,7 +92,7 @@ echo "tagged: latest=$(img_id omnihub:latest) prev=$(img_id omnihub:prev)"
 "$RECREATE"
 if wait_health; then
   echo "HEALTH: OK"
-  if curl -fsS --max-time 5 http://127.0.0.1:3000/api/ready >/dev/null 2>&1; then
+  if curl -fsS --max-time 10 http://127.0.0.1:3000/api/ready >/dev/null 2>&1; then
     echo "READY: OK"
   else
     echo "READY: NOT_READY (check /api/ready blockers)"
