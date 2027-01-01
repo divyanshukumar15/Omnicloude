@@ -1,15 +1,12 @@
 name: VPS Deploy
 
 on:
-  push:
-    branches: [main]
-    paths: ['ops/deploy-request']
   workflow_dispatch:
     inputs:
       action:
-        description: "Kya karna hai"
+        description: "Action to run on VPS"
         required: true
-        default: enable-indexing
+        default: status
         type: choice
         options:
           - enable-indexing
@@ -17,6 +14,10 @@ on:
           - deploy
           - prune
           - report
+
+permissions:
+  contents: read
+  checks: read
 
 concurrency:
   group: vps-deploy
@@ -28,28 +29,58 @@ jobs:
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
+
       - name: Pick action
         id: pick
         run: |
           A="${{ github.event.inputs.action }}"
-          if [ -z "$A" ]; then A=$(head -1 ops/deploy-request | tr -d '[:space:]'); fi
-          case "$A" in enable-indexing|status|deploy|prune|report) ;; *) echo "bad action $A"; exit 1;; esac
+          case "$A" in
+            enable-indexing|status|deploy|prune|report) ;;
+            *) echo "::error::Invalid action: $A"; exit 1 ;;
+          esac
           echo "action=$A" >> "$GITHUB_OUTPUT"
-      - name: Check secret
+
+      - name: Require passing CI before deploy
+        if: steps.pick.outputs.action == 'deploy'
         env:
-          P: ${{ secrets.VPS_PASSWORD }}
+          GH_TOKEN: ${{ github.token }}
         run: |
-          if [ -z "$P" ]; then echo "VPS_PASSWORD secret missing: repo Settings > Secrets and variables > Actions > New repository secret"; exit 1; fi
+          set -euo pipefail
+          SHA="${{ github.sha }}"
+          echo "Checking CI status for commit $SHA..."
+          CONCLUSIONS=$(gh api "repos/${{ github.repository }}/commits/${SHA}/check-runs" --jq '.check_runs[] | select(.name == "validate" or .name == "docker") | "\(.name):\(.conclusion // .status)"')
+          echo "$CONCLUSIONS"
+          if ! echo "$CONCLUSIONS" | grep -q '^validate:success$' || ! echo "$CONCLUSIONS" | grep -q '^docker:success$'; then
+            echo "::error::Refusing to deploy: CI jobs (validate, docker) have not both succeeded for $SHA."
+            exit 1
+          fi
+
+      - name: Validate deployment secrets
+        env:
+          VPS_HOST: ${{ secrets.VPS_HOST }}
+          VPS_USER: ${{ secrets.VPS_USER }}
+          VPS_SSH_KEY: ${{ secrets.VPS_SSH_KEY }}
+        run: |
+          set -euo pipefail
+          if [ -z "$VPS_HOST" ] || [ -z "$VPS_USER" ] || [ -z "$VPS_SSH_KEY" ]; then
+            echo "::error::Missing required secrets. Configure VPS_HOST, VPS_USER (non-root deploy user), and VPS_SSH_KEY in Settings > Secrets and variables > Actions."
+            exit 1
+          fi
+          if [ "$VPS_USER" = "root" ]; then
+            echo "::error::Refusing to deploy as root. Configure a dedicated non-root VPS_USER with scoped Docker/deploy permissions."
+            exit 1
+          fi
+
       - name: Run on VPS
         uses: appleboy/ssh-action@v1.2.0
         with:
-          host: 130.250.191.52
-          username: root
-          password: ${{ secrets.VPS_PASSWORD }}
-          port: 22
+          host: ${{ secrets.VPS_HOST }}
+          username: ${{ secrets.VPS_USER }}
+          key: ${{ secrets.VPS_SSH_KEY }}
+          port: ${{ secrets.VPS_PORT || 22 }}
           command_timeout: 30m
           script: |
-            set -e
+            set -euo pipefail
             if [ "${{ steps.pick.outputs.action }}" = "enable-indexing" ]; then
               cd /opt/omnihub
               git pull --ff-only
@@ -64,6 +95,6 @@ jobs:
             else
               docker ps --filter name=omnihub --format '{{.Names}} {{.Image}} {{.Status}}'
               curl -fsS --max-time 5 http://127.0.0.1:3000/api/health >/dev/null && echo "HEALTH: OK" || echo "HEALTH: FAIL"
-              grep '^GOOGLE_INDEXING' /opt/omnihub.env || echo "no GOOGLE_INDEXING lines"
+              curl -fsS --max-time 5 http://127.0.0.1:3000/api/ready >/dev/null && echo "READY: OK" || echo "READY: NOT_READY"
               docker logs --tail 30 omnihub 2>&1 | grep -viE 'key|token|secret|password'
             fi

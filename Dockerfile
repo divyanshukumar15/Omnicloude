@@ -2,17 +2,19 @@
 FROM node:22-slim AS builder
 WORKDIR /app
 COPY package.json package-lock.json ./
-RUN npm ci --legacy-peer-deps
+RUN npm ci
 COPY . .
 RUN npm run build
 
 FROM node:22-slim AS runtime
 WORKDIR /app
 # Local OCR stack: poppler (page render), ImageMagick (cleanup), Tesseract with tessdata_best hin+eng
+# Pin tessdata_best to release tag 4.1.0 for reproducible builds.
+ARG TESSDATA_BEST_REF=4.1.0
 RUN apt-get update && apt-get install -y --no-install-recommends \
       tesseract-ocr poppler-utils imagemagick ca-certificates curl \
  && TD=$(dirname $(find /usr/share/tesseract-ocr -name eng.traineddata | head -1)) \
- && for l in hin eng; do curl -fsSL -o $TD/$l.traineddata https://github.com/tesseract-ocr/tessdata_best/raw/main/$l.traineddata; done \
+ && for l in hin eng; do curl -fsSL --retry 3 --retry-delay 2 -o "$TD/$l.traineddata" "https://github.com/tesseract-ocr/tessdata_best/raw/${TESSDATA_BEST_REF}/$l.traineddata"; done \
  && apt-get purge -y curl && apt-get autoremove -y && rm -rf /var/lib/apt/lists/*
 ENV NODE_ENV=production HOST=0.0.0.0 PORT=3000 \
     DATABASE_PATH=/var/lib/omnihub/govjobs.db \

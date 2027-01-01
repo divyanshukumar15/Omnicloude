@@ -100,13 +100,23 @@ describe('JobPosting schema', () => {
     assert.equal(build(f).jobPostingStatus, 'MISSING_FIELDS');
   });
 
-  it('expired: page kept, Applications Closed shown, no schema, no apply steps', () => {
+  it('expired: page kept, Applications Closed shown, archived PDF label, no schema, no apply steps', () => {
     const out = build(jobFields(), 'NOTIFICATION', new Date('2027-01-02T05:00:00Z'));
     assert.equal(out.jobPostingStatus, 'EXPIRED');
     assert.equal(out.hasJobPosting, false);
     assert.ok(out.htmlContent.includes('Applications Closed'));
+    assert.ok(out.htmlContent.includes('View Archived Notice (Closed)'));
+    assert.ok(!out.htmlContent.includes('>Download PDF<'));
     assert.ok(!out.htmlContent.includes('<h2>How to Apply</h2>'));
+    assert.ok(!out.htmlContent.includes('<summary style="cursor:pointer;font-weight:600;font-size:17px;">How to Apply</summary>'));
     assert.equal(extractJsonLd(out.htmlContent), null);
+  });
+
+  it('open recruitment wraps How to Apply and FAQ in collapsible details accordions', () => {
+    const out = build(jobFields());
+    assert.ok(out.htmlContent.includes('<details class="omnihub-accordion"'));
+    assert.ok(out.htmlContent.includes('>How to Apply</summary>'));
+    assert.ok(out.htmlContent.includes('>FAQ ('));
   });
 
   it('payload hash stable for the same day', () => {

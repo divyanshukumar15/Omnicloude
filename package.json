@@ -28,7 +28,8 @@
     "verify:remote-production": "tsx src/backend/ingestion/discovery/verify-remote-production.ts",
     "test:worker": "node --import tsx --test test/worker/official-acquisition-worker.test.ts",
     "scheduler:start": "tsx src/backend/scheduler/runner.ts",
-    "verify:scheduler-runtime": "tsx src/backend/scheduler/verify-runtime.ts"
+    "verify:scheduler-runtime": "tsx src/backend/scheduler/verify-runtime.ts",
+    "report:sources": "node scripts/source-registry-report.mjs"
   },
   "dependencies": {
     "@google/genai": "^2.4.0",

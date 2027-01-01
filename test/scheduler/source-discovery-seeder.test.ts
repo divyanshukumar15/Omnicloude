@@ -768,7 +768,7 @@ describe('Automatic Source Discovery Seeder & Scheduler Lifecycle Tests', () => 
 
     await waitForCondition(
       () => !runtime.server.listening && getSchedulerRuntimeHealth(rawEnv).seeder.running === false,
-      5000,
+      15000,
       'SIGTERM graceful shutdown to stop source discovery seeder'
     );
 

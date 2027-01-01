@@ -296,13 +296,25 @@ export class GateRules {
   ): void {
     const f = ctx.fields;
 
-    // Organization is the official source itself when the document text does not name it clearly
-    // (district notices often skip it). Fill it from the registered source instead of blocking.
+    // District / civil-court notices sometimes omit an explicit header organization name.
+    // Restrict source-name fallback strictly to district/court sources (or explicit opt-in)
+    // and never fabricate VERIFIED document evidence for central/state commission recruitments.
     const orgVal = String(f.organization?.value ?? '').trim();
-    if (!orgVal && ctx.repos && ctx.sourceId) {
+    const isDistrictOrCourtSource = /-dist-|-dcourt-/i.test(String(ctx.sourceId || ''));
+    const allowSourceOrgFallback =
+      isDistrictOrCourtSource || process.env.ALLOW_SOURCE_ORG_FALLBACK === 'true';
+    if (!orgVal && allowSourceOrgFallback && ctx.repos && ctx.sourceId) {
       const src = ctx.repos.sources.findById(ctx.sourceId);
       if (src?.name) {
-        (f as any).organization = { ...(f.organization || {}), value: src.name, state: 'VERIFIED', derivedFromSource: true };
+        (f as any).organization = {
+          ...(f.organization || {}),
+          value: src.name,
+          state: 'EXTRACTED',
+          confidence: 0.7,
+          validationNotes: 'Derived from registered district/court source because notice omitted explicit organization header',
+          derivedFromSource: true,
+        };
+        warnings.push('ORGANIZATION_DERIVED_FROM_SOURCE');
       }
     }
 
@@ -410,8 +422,12 @@ export class GateRules {
         notes: field?.validationNotes,
       };
 
-      if (cfg.key === 'organization' && (field as any)?.derivedFromSource) {
-        item.state = 'VERIFIED';
+      if (cfg.key === 'organization' && (field as any)?.derivedFromSource && allowSourceOrgFallback) {
+        item.state = 'EXTRACTED';
+        item.verifiedInDocument = false;
+        item.notes =
+          item.notes ||
+          'Derived from registered district/court source because notice omitted explicit organization header';
         summary.fieldsSummary[cfg.key] = item;
         continue;
       }

@@ -23,7 +23,24 @@ echo "images: latest=$(docker image inspect -f '{{.Id}}' omnihub:latest | cut -c
 if [ ! -f "$BAK" ]; then cp -a "$ENV" "$BAK" || fail "env backup failed"; fi
 echo "env backup: $(ls -l "$BAK")"
 if [ ! -d "$DATA_BAK" ]; then
-  docker cp omnihub:/app/data "$DATA_BAK" || fail "data backup failed"
+  mkdir -p "$DATA_BAK" || fail "mkdir $DATA_BAK failed"
+  DB_PATH=$(docker exec omnihub printenv DATABASE_PATH 2>/dev/null || true)
+  [ -n "$DB_PATH" ] || DB_PATH="/var/lib/omnihub/govjobs.db"
+  DOCS_DIR=$(docker exec omnihub printenv DOCUMENT_STORAGE_DIR 2>/dev/null || true)
+  [ -n "$DOCS_DIR" ] || DOCS_DIR="/var/lib/omnihub/documents"
+  TMP_DB="/tmp/omnihub-backup-$(date +%s).db"
+  echo "backing up SQLite database via VACUUM INTO from $DB_PATH"
+  docker exec -e DB_PATH="$DB_PATH" -e TMP_DB="$TMP_DB" omnihub node -e "
+    const { DatabaseSync } = require('node:sqlite');
+    const db = new DatabaseSync(process.env.DB_PATH, { readOnly: true });
+    db.exec(\"VACUUM INTO '\" + process.env.TMP_DB.replace(/'/g, \"''\") + \"'\");
+    db.close();
+  " || fail "online SQLite backup failed"
+  docker cp "omnihub:$TMP_DB" "$DATA_BAK/govjobs.db" || fail "copying SQLite backup failed"
+  docker exec omnihub rm -f "$TMP_DB" || true
+  if docker exec omnihub test -d "$DOCS_DIR" 2>/dev/null; then
+    docker cp "omnihub:$DOCS_DIR" "$DATA_BAK/documents" || fail "documents backup failed"
+  fi
 fi
 echo "data backup: $DATA_BAK ($(du -sh "$DATA_BAK" | cut -f1))"
 

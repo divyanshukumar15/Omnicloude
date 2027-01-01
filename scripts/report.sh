@@ -10,13 +10,35 @@ docker ps --filter name=omnihub --format '{{.Names}} {{.Image}} {{.Status}}'
 echo "image: $(docker inspect -f '{{.Image}}' omnihub 2>/dev/null | cut -c8-19)"
 curl -fsS --max-time 5 http://127.0.0.1:3000/api/health >/dev/null && echo "HEALTH: OK" || echo "HEALTH: FAIL"
 echo "--- /api/status (trimmed) ---"
-curl -sS --max-time 15 http://127.0.0.1:3000/api/status > /tmp/omnihub-status.json || true
-docker exec -i omnihub node -e '
-let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{try{const j=JSON.parse(s);
-const pick={version:j.version,system_status:j.system_status,readiness:j.readiness,blockers:j.blockers,jobs_summary:j.jobs_summary,source_health:j.source_health,
-scheduler:j.scheduler&&{status:j.scheduler.status,running:j.scheduler.running,automationMode:j.scheduler.automationMode,lastPollAt:j.scheduler.lastPollAt,error:j.scheduler.error,seeder:j.scheduler.seeder},
-wordpress:j.wordpress||j.wordpress_publishing||null};
-console.log(JSON.stringify(pick,null,1).slice(0,12000));}catch(e){console.log("status parse failed:",e.message,s.slice(0,300))}})' < /tmp/omnihub-status.json 2>&1 | redact
+docker exec omnihub node -e '
+  const port = process.env.PORT || 3000;
+  const tok = process.env.CONTROL_APP_AUTH_TOKEN || process.env.CONTROL_APP_READONLY_TOKEN || "";
+  const headers = tok ? { Authorization: `Bearer ${tok}` } : {};
+  fetch(`http://127.0.0.1:${port}/api/status`, { headers, signal: AbortSignal.timeout(15000) })
+    .then(async (r) => {
+      const s = await r.text();
+      const j = JSON.parse(s);
+      const pick = {
+        version: j.version,
+        system_status: j.system_status,
+        readiness: j.readiness,
+        blockers: j.blockers,
+        jobs_summary: j.jobs_summary,
+        source_health: j.source_health,
+        scheduler: j.scheduler && {
+          status: j.scheduler.status,
+          running: j.scheduler.running,
+          automationMode: j.scheduler.automationMode,
+          lastPollAt: j.scheduler.lastPollAt,
+          error: j.scheduler.error,
+          seeder: j.scheduler.seeder,
+        },
+        wordpress: j.wordpress || j.wordpress_publishing || null,
+      };
+      console.log(JSON.stringify(pick, null, 1).slice(0, 12000));
+    })
+    .catch((e) => console.log("status fetch failed:", e.message));
+' 2>&1 | redact
 echo "--- DB report (read-only) ---"
 docker exec -i omnihub node --no-warnings --input-type=module - < scripts/report-db.mjs 2>&1 | redact
 echo "--- WP / publish env flags (names + non-secret values) ---"
