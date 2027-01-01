@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import { detectNoticeKind, extractNoticeFacts, buildNoticeSectionsHtml, buildEvidenceTableHtml, buildInternalLinksHtml, buildFriendlyTitle, buildNoticeLead, cleanOcrText, isPastDmy, shortOrgName, KIND_CATEGORY, slugifyCategory } from './notice-insights.ts';
+import { detectNoticeKind, extractNoticeFacts, buildNoticeSectionsHtml, buildEvidenceTableHtml, buildInternalLinksHtml, buildFriendlyTitle, buildNoticeLead, buildRecruitmentLead, isWeakRecruitmentTitle, cleanOcrText, isPastDmy, shortOrgName, KIND_CATEGORY, slugifyCategory } from './notice-insights.ts';
 import crypto from 'node:crypto';
 import type { ApplicationFeeStructure } from '../extraction/types.ts';
 import type {
@@ -270,7 +270,9 @@ export function buildWordPressJobContent(input: WordPressBuildContentInput): For
   const titleCase = (x: string) => x.replace(/\b\w/g, (c) => c.toUpperCase());
   const distM = /-dist-([a-z]+)/.exec(sid), courtM = /-dcourt-([a-z]+)/.exec(sid);
   const derivedOrg = srcKey ? knownOrgs[srcKey] : distM ? `District Administration, ${titleCase(distM[1])}` : courtM ? `District Court, ${titleCase(courtM[1])}` : '';
-  let organization = orgLooksBroken ? (derivedOrg || rawOrg || 'Official Government Organization') : rawOrg;
+  const srcName = String(input.sourceBodyName || '').replace(/\s+/g, ' ').trim();
+  const rawNonLatin = !!rawOrg && !/[A-Za-z]{3}/.test(rawOrg);
+  let organization = orgLooksBroken || rawNonLatin ? (derivedOrg || srcName || rawOrg || 'Official Government Organization') : rawOrg;
   if (organization === organization.toUpperCase() && organization.length > 6) organization = organization.toLowerCase().replace(/\b\w/g, (c) => c.toUpperCase());
   const recruitmentTitle = String(
     fields.recruitment_title?.value || 'Official Recruitment Notification'
@@ -362,10 +364,13 @@ export function buildWordPressJobContent(input: WordPressBuildContentInput): For
   const documentText = String(input.documentText || '');
   const kind = detectNoticeKind({ noticeCategory: input.noticeCategory, title: recruitmentTitle, text: documentText, isNoticeDoc });
   const noticeFacts = isNoticeDoc || kind === 'WALK_IN' ? extractNoticeFacts(kind, documentText) : {};
-  const postTitle = buildFriendlyTitle({ organization, rawTitle: recruitmentTitle, kind, advt: fields.advertisement_number?.value ? String(fields.advertisement_number.value) : null, nextStage: (noticeFacts as { nextStage?: string }).nextStage ?? null });
+  const postTitle0 = buildFriendlyTitle({ organization, rawTitle: recruitmentTitle, kind, advt: fields.advertisement_number?.value ? String(fields.advertisement_number.value) : null, nextStage: (noticeFacts as { nextStage?: string }).nextStage ?? null });
+  const postTitle = kind === 'RECRUITMENT' && (isWeakRecruitmentTitle(recruitmentTitle, organization) || isWeakRecruitmentTitle(postTitle0, organization))
+    ? `${shortOrgName(organization)} Bharti ${(/(20\d\d)/.exec(String(lastDate)) || /(20\d\d)/.exec(recruitmentTitle) || [, String(new Date().getFullYear())])[1]}${/^\d+$/.test(totalVacancies) ? `: ${totalVacancies} Pad` : ''}`
+    : postTitle0;
   const excerpt = (isNoticeDoc || kind === 'WALK_IN')
     ? buildNoticeLead(kind, organization, noticeFacts as any)
-    : `${organization} has released official notification ${advtNumber} for ${recruitmentTitle} (${totalVacancies} vacancies). Last date to apply: ${lastDate}.`;
+    : buildRecruitmentLead({ organization, vacancies: totalVacancies, lastDate });
 
   // Category-wise vacancy breakdown rows if present
   const categoryBreakdown = fields.category_wise_vacancies?.value;

@@ -495,3 +495,22 @@ export function buildNoticeLead(kind: NoticeKind, organization: string, facts: N
   if (kind === 'ADMIT_CARD') return `${organization} ne admit card jaari kiya hai. Download ka tareeka aur official link neeche hai.`;
   return `${organization} ne is update ki official soochna jaari ki hai. Zaroori tareekhen aur official PDF ka direct link neeche hai.`;
 }
+
+/** A recruitment title is weak when it is only an office header, a placeholder, or just the org name. */
+export function isWeakRecruitmentTitle(title: string, organization: string): boolean {
+  const t = String(title || '').replace(/\s+/g, ' ').trim();
+  if (!t || t.length < 12) return true;
+  if (/^(?:official recruitment notification|.{0,12}\bposts?)$/i.test(t)) return true;
+  const rest = t.replace(new RegExp(organization.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'gi'), '').replace(/^(?:SSC|BPSC|UPSC|BSSC|RRB)\b/i, '').trim();
+  if (rest.length < 10) return true;
+  if (/^[^A-Za-z]*(?:समाहरणालय|कार्यालय|बिहार सरकार)[^A-Za-z]{0,30}$/.test(rest)) return true;
+  return false;
+}
+
+/** Hinglish, status-aware lead for recruitment posts (no English template, no "apply" for closed forms). */
+export function buildRecruitmentLead(p: { organization: string; vacancies: string | null; lastDate: string | null }): string {
+  const vac = p.vacancies && /^\d+$/.test(p.vacancies) ? ` ${p.vacancies} padon ke liye` : '';
+  const ld = p.lastDate && /^\d{2}\/\d{2}\/\d{4}$/.test(p.lastDate) ? p.lastDate : null;
+  if (ld && isPastDmy(ld)) return `${p.organization} ki${vac ? ` ${p.vacancies} padon wali` : ''} is bharti ki last date ${ld} thi. Form band ho chuka hai; record ke liye details neeche hain.`;
+  return `${p.organization} ne${vac} bharti notice jaari kiya hai.` + (ld ? ` Aavedan ki last date ${ld} hai.` : ' Last date official notification ke anusaar.') + ' Eligibility, zaroori tareekhen aur official PDF ka link neeche hai.';
+}
