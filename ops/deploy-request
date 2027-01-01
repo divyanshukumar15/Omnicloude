@@ -1,2 +1,2 @@
-deploy
-# 2026-12-11 23:35 IST
+# VPS deploys are now triggered manually via GitHub Actions > VPS Deploy (requires passing CI).
+# See SECURITY.md for required SSH-key secrets (VPS_HOST, VPS_USER, VPS_SSH_KEY).

@@ -7,11 +7,11 @@ Autonomous official Indian government recruitment discovery, document provenance
 ## Architecture Overview
 
 - **Central Control Plane & Scheduler (`server.ts`, `src/backend/runtime/server-runtime.ts`)**
-  - Node.js 22+ + Express REST API + SQLite WAL persistence (`./data/govjobs.db` by default, schema v5).
+  - Node.js 22+ + Express REST API + SQLite WAL persistence (`./data/govjobs.db` by default, schema v6).
   - Automatic `SchedulerService` lifecycle (`AUTOMATION_MODE=scheduled|continuous|manual`) with automatic source bootstrap, `SourceDiscoverySeeder`, atomic lease-based job claiming (`processing_jobs`), exponential retry backoff with jitter, heartbeat lease renewal, stale-job recovery, parent/child reconciliation, and `SIGINT`/`SIGTERM` graceful drain.
 - **Canonical 10-Stage Contract-Gated Pipeline (`src/backend/pipeline/`)**
   `SOURCE_DISCOVERY` → `DOCUMENT_DISCOVERY` → `DOCUMENT_DOWNLOAD` → `DOCUMENT_VALIDATION` → `TEXT_EXTRACTION` (with scanned-page OCR) → `STRUCTURED_EXTRACTION` → `EVIDENCE_VALIDATION` → `DUPLICATE_CHECK` → `PUBLISHING_GATE` → `WORDPRESS_PUBLISH`
-  - Covers 7 official central & state portals: **SSC**, **UPSC**, **RRB**, **BPSC**, **BSSC**, **UPPSC**, **UPSSSC**.
+  - Covers **101 configured sources** (single source of truth via `npm run report:sources`): **5 non-Bihar core portals** (`SSC`, `UPSC`, `RRB`, `UPPSC`, `UPSSSC` in `source-bootstrap.ts`) + **96 Bihar sources** in `src/backend/sources/bihar-sources.json` (**91 active / 5 disabled**; **88 verified / 6 unverified / 2 `needs_browser`** as of `generatedAt: 2026-12-10`).
 - **Standalone Official Acquisition Worker (`src/worker/server.ts`, `worker/Dockerfile.production`)**
   - Deployed externally over HTTPS for government portals requiring alternate/India egress.
   - Exposes `GET /health`, `GET /ready`, `GET /capabilities`, and authenticated `POST /acquire` (constant-time Bearer & HMAC-SHA256).
@@ -50,8 +50,8 @@ Required production environment variables:
 ### 2. Database Initialization & Source Bootstrap
 Database initialization and official source bootstrap run automatically on startup (before the scheduler starts):
 - Executes `PRAGMA journal_mode = WAL`, `PRAGMA foreign_keys = ON`, `PRAGMA quick_check`.
-- Applies idempotent SQLite migrations up to schema v5 (including duplicate-safe reconciliation and unique partial indexes on `source_documents(source_id, canonical_url)`, `documents(sha256_hash)`, `recruitments(canonical_identity_key)`, and `publishing_records(platform, external_identity_key)`).
-- Automatically seeds all 7 official sources (`IN-CENTRAL-SSC`, `IN-CENTRAL-UPSC`, `IN-CENTRAL-RRB`, `IN-BIHAR-BPSC`, `IN-BIHAR-BSSC`, `IN-UP-UPPSC`, `IN-UP-UPSSSC`) idempotently without overwriting operator customizations.
+- Applies idempotent SQLite migrations up to schema v6 (including duplicate-safe reconciliation and unique partial indexes on `source_documents(source_id, canonical_url)`, `documents(sha256_hash)`, `recruitments(canonical_identity_key)`, and `publishing_records(platform, external_identity_key)`).
+- Automatically seeds the 5 core non-Bihar sources (`IN-CENTRAL-SSC`, `IN-CENTRAL-UPSC`, `IN-CENTRAL-RRB`, `IN-UP-UPPSC`, `IN-UP-UPSSSC`) plus the Bihar source registry (`src/backend/sources/bihar-sources.json`, 96 sources) idempotently without overwriting operator customizations.
 
 ### 3. Durable Document Storage Configuration
 Set `DOCUMENT_STORAGE_DIR` to a mounted persistent volume (e.g., `/var/lib/omnihub/documents`).
@@ -153,5 +153,8 @@ Scheduler modes (`AUTOMATION_MODE`):
 - `npm run test:worker` — Standalone Official Acquisition Worker security, auth, SSRF, redirect, and identity test suite.
 - `npm run verify:scheduler-runtime` — Verifies server startup, `AUTOMATION_MODE=scheduled` vs `manual`, and `SIGINT`/`SIGTERM` shutdown.
 - `npm run worker:smoke:container` — Validates `worker/Dockerfile.production`, `package-lock.json` consistency, and runs Docker build/container smoke checks when Docker is installed.
-- `npm run verify:live` — Un-mocked live HTTP/PDF verification against all 7 official government portals.
+- `npm run report:sources` — Prints the single source-of-truth count from `bihar-sources.json` and `source-bootstrap.ts` (`--json` supported).
+- `npm run verify:live` — Un-mocked live HTTP/PDF verification against registered official government portals.
 - `npm run verify:remote-production` — 9-stage live remote verification against `OFFICIAL_ACQUISITION_WORKER_URL`.
+
+> Note: The files checked into `artifacts/` (`live-verification-report.json`, `remote-production-verification-report.json`) are empty placeholder archives (`isCurrentRun: false`) and never count as current production proof. See `SECURITY.md` for VPS SSH-key deployment and secret rotation steps.

@@ -92,6 +92,11 @@ echo "tagged: latest=$(img_id omnihub:latest) prev=$(img_id omnihub:prev)"
 "$RECREATE"
 if wait_health; then
   echo "HEALTH: OK"
+  if curl -fsS --max-time 5 http://127.0.0.1:3000/api/ready >/dev/null 2>&1; then
+    echo "READY: OK"
+  else
+    echo "READY: NOT_READY (check /api/ready blockers)"
+  fi
   show_state
   echo "RESULT: OK"
   exit 0

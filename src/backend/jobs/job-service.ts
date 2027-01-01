@@ -388,16 +388,14 @@ export class JobService {
     const activeChildren = childJobs.filter(
       (c) => c.status === 'PENDING' || c.status === 'RUNNING' || c.status === 'PAUSED'
     );
-    // A child resolved through the dedupe key keeps its original parent. When such an inherited job
-    // already failed in an earlier run, re-linking it is not a new failure: count it as already
-    // processed so every 30-minute discovery pass does not re-report the same old failures.
+    // A child resolved through the dedupe key keeps its original parent. Track such inherited
+    // failures separately instead of counting them as COMPLETED, so metrics stay honest while
+    // every discovery pass does not re-report the exact same old failure as a new one.
     const isFailedStatus = (c: ProcessingJobEntity) => c.status === 'FAILED' || c.status === 'PARTIAL_FAILED';
     const inheritedFailedChildren = childJobs.filter(
       (c) => isFailedStatus(c) && !!c.parent_job_id && c.parent_job_id !== parentJobId
     );
-    const completedChildren = childJobs.filter(
-      (c) => c.status === 'COMPLETED' || inheritedFailedChildren.includes(c)
-    );
+    const completedChildren = childJobs.filter((c) => c.status === 'COMPLETED');
     const failedChildren = childJobs.filter(
       (c) => isFailedStatus(c) && !inheritedFailedChildren.includes(c)
     );
@@ -425,6 +423,7 @@ export class JobService {
             childJobIds: allChildIds,
             activeChildIds: activeChildren.map((c) => c.job_id),
             completedChildIds: completedChildren.map((c) => c.job_id),
+            inheritedFailedChildIds: inheritedFailedChildren.map((c) => c.job_id),
             failedChildIds: failedChildren.map((c) => c.job_id),
             cancelledChildIds: cancelledChildren.map((c) => c.job_id),
             recoveredForRetryAt: now,
@@ -452,6 +451,7 @@ export class JobService {
             previousStatus: parent.status,
             activeChildIds: activeChildren.map((c) => c.job_id),
             completedChildIds: completedChildren.map((c) => c.job_id),
+            inheritedFailedChildIds: inheritedFailedChildren.map((c) => c.job_id),
             failedChildIds: failedChildren.map((c) => c.job_id),
           },
         });
@@ -478,6 +478,14 @@ export class JobService {
       errorCode: c.error_code ?? 'CHILD_FAILED',
       errorMessage: c.error_message ?? 'Child job failed',
     }));
+    const inheritedFailedDetails = inheritedFailedChildren.map((c) => ({
+      jobId: c.job_id,
+      originalParentJobId: c.parent_job_id,
+      status: c.status,
+      stage: c.stage,
+      errorCode: c.error_code ?? 'CHILD_FAILED',
+      errorMessage: c.error_message ?? 'Inherited child job previously failed',
+    }));
     const cancelledDetails = cancelledChildren.map((c) => ({
       jobId: c.job_id,
       status: c.status,
@@ -491,6 +499,15 @@ export class JobService {
       fanOutState = 'ALL_CHILDREN_COMPLETED';
       auditAction = 'PARENT_JOB_COMPLETED_AFTER_CHILDREN';
       auditStatus = 'SUCCESS';
+    } else if (
+      failedChildren.length === 0 &&
+      cancelledChildren.length === 0 &&
+      completedChildren.length + inheritedFailedChildren.length === childJobs.length
+    ) {
+      targetStatus = 'COMPLETED';
+      fanOutState = 'SETTLED_WITH_INHERITED_FAILURES';
+      auditAction = 'PARENT_JOB_SETTLED_WITH_INHERITED_FAILURES';
+      auditStatus = 'INFO';
     } else if (cancelledChildren.length === childJobs.length) {
       targetStatus = 'CANCELLED';
       fanOutState = 'ALL_CHILDREN_CANCELLED';
@@ -498,11 +515,14 @@ export class JobService {
       errorMessage = `All ${cancelledChildren.length} child job(s) were cancelled`;
       auditAction = 'PARENT_JOB_CANCELLED_AFTER_CHILDREN';
       auditStatus = 'INFO';
-    } else if (completedChildren.length > 0 && (failedChildren.length > 0 || cancelledChildren.length > 0)) {
+    } else if (
+      (completedChildren.length > 0 || inheritedFailedChildren.length > 0) &&
+      (failedChildren.length > 0 || cancelledChildren.length > 0)
+    ) {
       targetStatus = 'PARTIAL_FAILED';
       fanOutState = 'CHILDREN_PARTIAL_FAILED';
       errorCode = 'CHILD_JOBS_PARTIAL_FAILED';
-      errorMessage = `${completedChildren.length}/${childJobs.length} child job(s) completed, ${failedChildren.length} failed, ${cancelledChildren.length} cancelled`;
+      errorMessage = `${completedChildren.length}/${childJobs.length} child job(s) completed, ${failedChildren.length} failed, ${inheritedFailedChildren.length} inherited failed, ${cancelledChildren.length} cancelled`;
       auditAction = 'PARENT_JOB_PARTIAL_FAILED_AFTER_CHILDREN';
       auditStatus = 'FAILURE';
     } else {
@@ -519,7 +539,7 @@ export class JobService {
       typeof fanOutMeta.reconciliationFingerprint === 'string'
         ? fanOutMeta.reconciliationFingerprint
         : null;
-    const nextFingerprint = `${targetStatus}:${completedChildren.map((c) => c.job_id).sort().join(',')}|${failedChildren.map((c) => `${c.job_id}:${c.status}`).sort().join(',')}|${cancelledChildren.map((c) => c.job_id).sort().join(',')}`;
+    const nextFingerprint = `${targetStatus}:${completedChildren.map((c) => c.job_id).sort().join(',')}|${inheritedFailedChildren.map((c) => `${c.job_id}:${c.status}`).sort().join(',')}|${failedChildren.map((c) => `${c.job_id}:${c.status}`).sort().join(',')}|${cancelledChildren.map((c) => c.job_id).sort().join(',')}`;
 
     if (parent.status === targetStatus && existingFingerprint === nextFingerprint) {
       return parent;
@@ -532,9 +552,11 @@ export class JobService {
         state: fanOutState,
         childJobIds: allChildIds,
         completedChildIds: completedChildren.map((c) => c.job_id),
+        inheritedFailedChildIds: inheritedFailedChildren.map((c) => c.job_id),
         failedChildIds: failedChildren.map((c) => c.job_id),
         cancelledChildIds: cancelledChildren.map((c) => c.job_id),
         failedChildren: failedDetails,
+        inheritedFailedChildren: inheritedFailedDetails,
         cancelledChildren: cancelledDetails,
         reconciliationFingerprint: nextFingerprint,
         reconciledAt: now,

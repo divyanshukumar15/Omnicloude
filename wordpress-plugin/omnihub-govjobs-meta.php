@@ -79,14 +79,33 @@ add_filter('rest_post_query', function ($args, $request) {
 
 
 /**
- * Admin-only: hand the OmniHub publisher the Google service-account key that the Instant Indexing
- * plugin already stores (option rank-math-options-instant-indexing / json_key), so the key never has
- * to be copied onto the app server. Only client_email and private_key are returned.
+ * Admin-only (disabled by default): hand the OmniHub publisher the Google service-account key that
+ * the Instant Indexing plugin already stores (option rank-math-options-instant-indexing / json_key).
+ *
+ * Security: Returning a private key over REST is high-risk. This endpoint is DISABLED unless the
+ * site owner explicitly defines:
+ *   define('OMNIHUB_ALLOW_INDEXING_KEY_ENDPOINT', true);
+ * in wp-config.php, AND the request arrives over HTTPS with manage_options capability.
+ * Prefer storing a least-privilege service account key directly in the app server's secret store.
  */
 add_action('rest_api_init', function () {
     register_rest_route('omnihub/v1', '/indexing-key', array(
         'methods'             => 'GET',
         'permission_callback' => function () {
+            if (!defined('OMNIHUB_ALLOW_INDEXING_KEY_ENDPOINT') || OMNIHUB_ALLOW_INDEXING_KEY_ENDPOINT !== true) {
+                return new WP_Error(
+                    'omnihub_indexing_key_disabled',
+                    'The indexing-key REST endpoint is disabled by default. Prefer configuring GOOGLE_INDEXING_SA_JSON/FILE directly on the server.',
+                    array('status' => 403)
+                );
+            }
+            if (!is_ssl()) {
+                return new WP_Error(
+                    'omnihub_https_required',
+                    'HTTPS is required to access the indexing-key endpoint.',
+                    array('status' => 403)
+                );
+            }
             return current_user_can('manage_options');
         },
         'callback'            => function () {
@@ -104,7 +123,9 @@ add_action('rest_api_init', function () {
                 'client_email' => $key['client_email'],
                 'private_key'  => $key['private_key'],
             ));
-            $response->header('Cache-Control', 'no-store');
+            $response->header('Cache-Control', 'no-store, no-cache, must-revalidate, private');
+            $response->header('Pragma', 'no-cache');
+            $response->header('X-Content-Type-Options', 'nosniff');
             return $response;
         },
     ));

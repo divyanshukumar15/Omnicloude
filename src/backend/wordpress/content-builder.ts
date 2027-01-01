@@ -12,7 +12,7 @@ import type {
   WordPressIdentityInput,
 } from './types.ts';
 import type { StructuredRecruitmentData } from '../extraction/types.ts';
-import { buildPublisherOrganizationJsonLd, decideJobPosting, jobPostingScriptTag } from './job-posting-schema.ts';
+import { buildPublisherOrganizationJsonLd, decideJobPosting, jobPostingScriptTag, todayInIndia } from './job-posting-schema.ts';
 import { getPublicSiteConfig, type PublicSiteConfig } from './site-config.ts';
 
 function sanitizeSlugSegment(input: string, maxLen = 36): string {
@@ -145,6 +145,7 @@ export function buildVerifiedBoxHtml(params: {
   officialNotificationUrl: string;
   sourceBodyName: string | null;
   verifiedAt: string | null;
+  applicationsClosed?: boolean;
 }): string[] {
   const url = safeHttpUrl(params.officialNotificationUrl);
   if (!url) {
@@ -159,7 +160,19 @@ export function buildVerifiedBoxHtml(params: {
   const site = `${parsed.protocol}//${parsed.host}`;
   const verifiedDate = formatIstDate(params.verifiedAt);
   const source = (params.sourceBodyName || '').trim();
+  const closed = Boolean(params.applicationsClosed);
   const row = 'margin:0 0 4px;';
+  if (closed) {
+    return [
+      `  <div class="omnihub-verified-box omnihub-verified-box--closed" style="${BOX_BASE_STYLE}border:2px solid #9a6700;background:#fff8c5;color:#1f2328;">`,
+      `    <p style="margin:0 0 8px;font-weight:700;color:#9a6700;">&#9201; Applications Closed &mdash; Archived Official Record</p>`,
+      ...(source ? [`    <p style="${row}"><strong>Source:</strong> ${escapeHtml(source)}</p>`] : []),
+      `    <p style="${row}"><strong>Official website:</strong> <a href="${escapeHtml(site)}" target="_blank" rel="noopener noreferrer" style="color:#0a58ca;">${escapeHtml(domain)}</a></p>`,
+      ...(verifiedDate ? [`    <p style="${row}"><strong>Last verified:</strong> ${escapeHtml(verifiedDate)} (IST)</p>`] : []),
+      `    <p style="margin:10px 0 0;"><a class="omnihub-pdf-archived" href="${escapeHtml(url)}" target="_blank" rel="noopener noreferrer" style="display:inline-block;max-width:100%;box-sizing:border-box;padding:9px 16px;border-radius:6px;background:#57606a;color:#ffffff;font-weight:600;text-decoration:none;text-align:center;">View Archived Notice (Closed)</a></p>`,
+      `  </div>`,
+    ];
+  }
   return [
     `  <div class="omnihub-verified-box" style="${BOX_BASE_STYLE}border:2px solid #1a7f37;background:#f0fff4;color:#1f2328;">`,
     `    <p style="margin:0 0 8px;font-weight:700;color:#1a7f37;">&#10004; Official source se verified <span style="font-weight:400;">(Verified from official source)</span></p>`,
@@ -256,15 +269,54 @@ export function buildWordPressJobContent(input: WordPressBuildContentInput): For
   const { fields } = input;
   const site: PublicSiteConfig = { ...getPublicSiteConfig(), ...(input.siteConfig || {}) };
 
-  const knownOrgs: Record<string, string> = { ssc: 'Staff Selection Commission', upsc: 'Union Public Service Commission', rrb: 'Railway Recruitment Board', bpsc: 'Bihar Public Service Commission', bssc: 'Bihar Staff Selection Commission', uppsc: 'Uttar Pradesh Public Service Commission', upsssc: 'UP Subordinate Services Selection Commission', 'nit-patna': 'NIT Patna' };
-  const srcKey = Object.keys(knownOrgs).sort((a, b) => b.length - a.length).find((k) => new RegExp(`-${k}(?:-|$)`).test(String(input.sourceId || '').toLowerCase()));
-  const rawOrg = String(fields.organization?.value || '').replace(/\s+/g, ' ').trim();
-  // OCR sometimes yields a sentence fragment as organization ("I was conducted by the Commission").
-  const orgLooksBroken = !rawOrg || rawOrg.length > 90 || /^[a-z]/.test(rawOrg) || /^[A-Z]\s/.test(rawOrg) || /\b(was|were|is|are|for the|conducted|interview)\b/i.test(rawOrg);
+  const knownOrgs: Record<string, string> = {
+    ssc: 'Staff Selection Commission',
+    upsc: 'Union Public Service Commission',
+    rrb: 'Railway Recruitment Board',
+    bpsc: 'Bihar Public Service Commission',
+    bssc: 'Bihar Staff Selection Commission',
+    bpssc: 'Bihar Police Subordinate Services Commission',
+    btsc: 'Bihar Technical Service Commission',
+    csbc: 'Central Selection Board of Constable',
+    shsb: 'State Health Society Bihar',
+    bceceb: 'Bihar Combined Entrance Competitive Examination Board',
+    bseb: 'Bihar School Examination Board',
+    bsphcl: 'Bihar State Power (Holding) Company Ltd',
+    'aiims-patna': 'AIIMS Patna',
+    'patna-high-court': 'Patna High Court',
+    vidhansabha: 'Bihar Vidhan Sabha',
+    vidhanparishad: 'Bihar Vidhan Parishad',
+    uppsc: 'Uttar Pradesh Public Service Commission',
+    upsssc: 'UP Subordinate Services Selection Commission',
+    'nit-patna': 'NIT Patna',
+    cusb: 'Central University of South Bihar',
+    'rrb-patna': 'Railway Recruitment Board, Patna',
+    'rrb-muzaffarpur': 'Railway Recruitment Board, Muzaffarpur',
+  };
   const sid = String(input.sourceId || '').toLowerCase();
+  const srcKey = Object.keys(knownOrgs)
+    .sort((a, b) => b.length - a.length)
+    .find((k) => new RegExp(`-${k}(?:-|$)`).test(sid));
+  const rawOrg = String(fields.organization?.value || '').replace(/\s+/g, ' ').trim();
+  // OCR sometimes yields a sentence fragment as organization (e.g. "I was conducted by the Commission").
+  const orgLooksBroken =
+    !rawOrg ||
+    rawOrg.length > 90 ||
+    /^[a-z]/.test(rawOrg) ||
+    /^[A-Z]\s+(?:was|were|is|are|have|has|will|shall)\b/i.test(rawOrg) ||
+    /\b(?:was|were)\s+conducted\b/i.test(rawOrg) ||
+    /\b(?:hereby|pursuant to|with reference to|applications are invited)\b/i.test(rawOrg);
   const titleCase = (x: string) => x.replace(/\b\w/g, (c) => c.toUpperCase());
-  const distM = /-dist-([a-z]+)/.exec(sid), courtM = /-dcourt-([a-z]+)/.exec(sid);
-  const derivedOrg = srcKey ? knownOrgs[srcKey] : distM ? `District Administration, ${titleCase(distM[1])}` : courtM ? `District Court, ${titleCase(courtM[1])}` : '';
+  const distM = /-dist-([a-z-]+)/.exec(sid), courtM = /-dcourt-([a-z-]+)/.exec(sid);
+  const sourceBodyFallback = (input.sourceBodyName || '').trim();
+  const derivedOrg =
+    srcKey
+      ? knownOrgs[srcKey]
+      : distM
+      ? `District Administration, ${titleCase(distM[1].replace(/-/g, ' '))}`
+      : courtM
+      ? `District Court, ${titleCase(courtM[1].replace(/-/g, ' '))}`
+      : sourceBodyFallback;
   let organization = orgLooksBroken ? (derivedOrg || rawOrg || 'Official Government Organization') : rawOrg;
   if (organization === organization.toUpperCase() && organization.length > 6) organization = organization.toLowerCase().replace(/\b\w/g, (c) => c.toUpperCase());
   const recruitmentTitle = String(
@@ -473,19 +525,42 @@ export function buildWordPressJobContent(input: WordPressBuildContentInput): For
     (input.sourceBodyName || '').trim() || String(fields.organization?.value || '').trim() || null;
   const quickRows: Array<[string, string, string | null]> = [];
   if (fields.application_start_date?.value) quickRows.push(['Apply Start', startDate, null]);
-  if (fields.application_last_date?.value) quickRows.push(['Last Date', lastDate, null]);
+  let closingSoonBadge = '';
+  const rawLastIso = String(fields.application_last_date?.value || '').trim();
+  if (fields.application_last_date?.value) {
+    quickRows.push(['Last Date', lastDate, null]);
+    if (!isNoticeDoc && !jobPosting.applicationsClosed && /^\d{4}-\d{2}-\d{2}$/.test(rawLastIso)) {
+      const todayIso = todayInIndia(input.now);
+      const daysLeft = Math.round((Date.parse(rawLastIso) - Date.parse(todayIso)) / 86400000);
+      if (daysLeft === 0) {
+        closingSoonBadge = 'Last Day Today! Aaj last date hai.';
+      } else if (daysLeft > 0 && daysLeft <= 3) {
+        closingSoonBadge = `Closing Soon: Sirf ${daysLeft} din bache`;
+      }
+    }
+  }
   if (fields.exam_date?.value) quickRows.push(['Exam Date', examDate, null]);
   const safeApplyUrl = safeHttpUrl(applyUrl);
   const safeNotificationUrl = safeHttpUrl(officialNotificationUrl);
+  const pdfLabel = jobPosting.applicationsClosed ? 'Archived Notice PDF (Closed)' : 'PDF / Notice';
   const hasQuickFacts = quickRows.length > 0 || (safeApplyUrl && !jobPosting.applicationsClosed);
-  if (hasQuickFacts && safeNotificationUrl) quickRows.push(['Official Notification', 'PDF / Notice', safeNotificationUrl]);
+  if (hasQuickFacts && safeNotificationUrl) quickRows.push(['Official Notification', pdfLabel, safeNotificationUrl]);
   if (safeApplyUrl && safeApplyUrl !== safeNotificationUrl && !jobPosting.applicationsClosed) {
     quickRows.push(['Apply Online', 'Official Apply Link', safeApplyUrl]);
   }
+  const closingSoonHtml = closingSoonBadge
+    ? [`  <p class="omnihub-closing-soon" style="${BOX_BASE_STYLE}border:1px solid #d29922;background:#fff8c5;color:#7a4f01;font-weight:700;">&#9200; ${escapeHtml(closingSoonBadge)}</p>`]
+    : [];
   htmlSections.splice(
     2,
     0,
-    ...buildVerifiedBoxHtml({ officialNotificationUrl, sourceBodyName, verifiedAt: input.verifiedAt ?? null }),
+    ...buildVerifiedBoxHtml({
+      officialNotificationUrl,
+      sourceBodyName,
+      verifiedAt: input.verifiedAt ?? null,
+      applicationsClosed: jobPosting.applicationsClosed,
+    }),
+    ...closingSoonHtml,
     ...(hasQuickFacts ? buildQuickDatesLinksHtml(quickRows) : [])
   );
 
@@ -504,7 +579,14 @@ export function buildWordPressJobContent(input: WordPressBuildContentInput): For
       `Submit kiye gaye form ka printout apne paas rakhein.`,
     ];
     if (hasLast) steps.push(`Last date <strong>${escapeHtml(lastDate)}</strong> se pehle apply karein.`);
-    htmlSections.push(`  <h2>How to Apply</h2>`, `  <ol>`, ...steps.map((x) => `    <li>${x}</li>`), `  </ol>`);
+    htmlSections.push(
+      `  <details class="omnihub-accordion" style="margin:16px 0;padding:10px 14px;border:1px solid #d0d7de;border-radius:8px;">`,
+      `    <summary style="cursor:pointer;font-weight:600;font-size:17px;">How to Apply</summary>`,
+      `    <ol>`,
+      ...steps.map((x) => `      <li>${x}</li>`),
+      `    </ol>`,
+      `  </details>`
+    );
   }
   const faq: Array<[string, string]> = [];
   if (hasLast) faq.push([`${cleanTitle} ki last date kya hai?`, `Online apply karne ki last date ${lastDate} hai.`]);
@@ -517,7 +599,12 @@ export function buildWordPressJobContent(input: WordPressBuildContentInput): For
   if (applicationFee !== 'As per Official Notification') faq.push([`Application fee kitni hai?`, applicationFee]);
   if (officialSite) faq.push([`Official website kya hai?`, officialSite]);
   if (faq.length >= 2) {
-    htmlSections.push(`  <h2>FAQ</h2>`, ...faq.map(([q, a]) => `  <p><strong>Q. ${escapeHtml(q)}</strong><br>Ans. ${escapeHtml(a)}</p>`));
+    htmlSections.push(
+      `  <details class="omnihub-accordion" style="margin:16px 0;padding:10px 14px;border:1px solid #d0d7de;border-radius:8px;">`,
+      `    <summary style="cursor:pointer;font-weight:600;font-size:17px;">FAQ (${faq.length})</summary>`,
+      ...faq.map(([q, a]) => `    <p><strong>Q. ${escapeHtml(q)}</strong><br>Ans. ${escapeHtml(a)}</p>`),
+      `  </details>`
+    );
   }
 
   const corrigenda = (input.corrigenda || []).filter((c) => c && c.newValue !== undefined && c.newValue !== null);
@@ -539,11 +626,15 @@ export function buildWordPressJobContent(input: WordPressBuildContentInput): For
     );
   }
 
+  const officialPdfRow = jobPosting.applicationsClosed
+    ? `      <tr><th>Archived Notification PDF</th><td><a class="omnihub-pdf-archived" href="${escapeHtml(officialNotificationUrl)}" target="_blank" rel="noopener noreferrer">View Archived Notice (Closed)</a></td></tr>`
+    : `      <tr><th>Official Notification PDF</th><td><a href="${escapeHtml(officialNotificationUrl)}" target="_blank" rel="noopener noreferrer">Download PDF</a></td></tr>`;
+
   htmlSections.push(
     `  <h2>Official Links</h2>`,
     `  <table class="omnihub-links-table">`,
     `    <tbody>`,
-    `      <tr><th>Official Notification PDF</th><td><a href="${escapeHtml(officialNotificationUrl)}" target="_blank" rel="noopener noreferrer">Download PDF</a></td></tr>`,
+    officialPdfRow,
     ...(applyUrl && applyUrl !== officialNotificationUrl && !jobPosting.applicationsClosed ? [`      <tr><th>Apply Online</th><td><a href="${escapeHtml(applyUrl)}" target="_blank" rel="noopener noreferrer">Click Here</a></td></tr>`] : []),
     `      <tr><th>Official Website</th><td><a href="${escapeHtml(officialSite || canonicalSourceUrl)}" target="_blank" rel="noopener noreferrer">${escapeHtml((officialSite || canonicalSourceUrl).replace(/^https?:\/\//, ''))}</a></td></tr>`,
     `    </tbody>`,
