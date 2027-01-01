@@ -116,7 +116,7 @@ function safeHttpUrl(raw: string | null | undefined): string {
   }
 }
 
-const CDN_OR_BUCKET_HOST_RE = /(?:^|\.)(?:s3\.amazonaws\.com|s3\.[a-z0-9-]+\.amazonaws\.com|cdnbbsr\.s3waas\.gov\.in|cloudfront\.net|storage\.googleapis\.com)$/i;
+const CDN_OR_BUCKET_HOST_RE = /(?:^|\.)(?:s3\.amazonaws\.com|s3\.[a-z0-9-]+\.amazonaws\.com|cdnbbsr\.s3waas\.gov\.in|cdn\.s3waas\.gov\.in|cloudfront\.net|storage\.googleapis\.com)$/i;
 
 const KNOWN_PORTAL_URLS: Record<string, string> = {
   'IN-CENTRAL-SSC': 'https://ssc.gov.in',
@@ -564,9 +564,17 @@ export function buildWordPressJobContent(input: WordPressBuildContentInput): For
   ];
 
   if (isNoticeDoc || kind === 'WALK_IN') {
-    let noticeSite = '';
-    try { noticeSite = new URL(canonicalSourceUrl || officialNotificationUrl).origin; } catch { noticeSite = ''; }
-    const noticeHtml = buildNoticeSectionsHtml({ kind, facts: noticeFacts, organization, noticeTitle: recruitmentTitle, officialSite: noticeSite, notificationUrl: safeHttpUrl(officialNotificationUrl) });
+    const noticeSite = resolveOfficialPortalUrl(input.sourceId, officialNotificationUrl, canonicalSourceUrl);
+    const hasOverviewVac = fields.total_vacancies?.value !== null && fields.total_vacancies?.value !== undefined;
+    const noticeHtml = buildNoticeSectionsHtml({
+      kind,
+      facts: noticeFacts,
+      organization,
+      noticeTitle: recruitmentTitle,
+      officialSite: noticeSite,
+      notificationUrl: safeHttpUrl(officialNotificationUrl),
+      totalVacancies: hasOverviewVac ? totalVacancies : null,
+    });
     if (isNoticeDoc) {
       // The notice key-details table replaces the recruitment overview table for notices.
       const start = htmlSections.findIndex((l) => l.includes('<h2>Notice Overview</h2>'));

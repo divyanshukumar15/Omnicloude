@@ -171,6 +171,11 @@ export function recordSourceHealth(db: DatabaseSync, obs: SourceHealthObservatio
   if (tier === 3 && failures >= BACKOFF_AFTER_FAILURES) {
     const multiplier = Math.min(MAX_BACKOFF_MULTIPLIER, 2 ** (failures - BACKOFF_AFTER_FAILURES + 1));
     backoffUntil = new Date(Date.parse(now) + multiplier * pollMinutes * 60_000).toISOString();
+  } else if (tier !== 3 && failures >= 6) {
+    // Sustained outage backoff for core / tier 1-2 sources (e.g. geo-blocked RRB boards) capped at 6h.
+    const capMs = 360 * 60_000;
+    const backoffMs = Math.min(capMs, 2 ** Math.min(4, failures - 6) * 30 * 60_000);
+    backoffUntil = new Date(Date.parse(now) + backoffMs).toISOString();
   }
 
   db.prepare(

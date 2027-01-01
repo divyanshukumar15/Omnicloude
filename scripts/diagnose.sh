@@ -87,7 +87,7 @@ for (const r of db.prepare(`
   SELECT sd.source_id, COUNT(*) AS cnt
   FROM documents d
   JOIN source_documents sd ON sd.id = d.source_document_id
-  WHERE d.text_extraction_status = '\''OCR_LOW_QUALITY'\''
+  WHERE d.extraction_status = '\''OCR_LOW_QUALITY'\''
   GROUP BY sd.source_id ORDER BY cnt DESC LIMIT 15
 `).all()) console.log(r.source_id, "|", r.cnt);
 

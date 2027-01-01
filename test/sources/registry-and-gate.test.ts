@@ -169,15 +169,18 @@ describe('source_health', () => {
     assert.ok(row.backoff_until && Date.parse(row.backoff_until) > t0.getTime());
     assert.equal(row.last_ok_at, t0.toISOString(), 'last_ok_at survives failures');
     assert.ok(getBackoffUntil(db, 'IN-BIHAR-DIST-ARARIA', t0.getTime()));
-    // Tier-1 sources are never backed off (they keep their 15-30 min cadence).
+    // Tier-1 sources are never backed off during short blips (<=5 failures).
     for (let i = 0; i < 5; i++) recordSourceHealth(db, { sourceId: 'IN-BIHAR-BPSC', ok: false, itemCount: 0, at: t0 });
     assert.equal(getBackoffUntil(db, 'IN-BIHAR-BPSC', t0.getTime()), null);
+    // Sustained outage (>=6 failures) on core/non-tier-3 sources (e.g. geo-blocked RRB) applies capped backoff.
+    for (let i = 0; i < 6; i++) recordSourceHealth(db, { sourceId: 'IN-CENTRAL-RRB', ok: false, itemCount: 0, at: t0 });
+    assert.ok(getBackoffUntil(db, 'IN-CENTRAL-RRB', t0.getTime()));
     // Recovery clears the backoff.
     row = recordSourceHealth(db, { sourceId: 'IN-BIHAR-DIST-ARARIA', ok: true, itemCount: 1, structureHash: 'h2', at: t0 });
     assert.equal(row.consecutive_failures, 0);
     assert.equal(row.backoff_until, null);
     const summary = summarizeSourceHealth(db);
-    assert.equal(summary.tracked, 2);
+    assert.equal(summary.tracked, 3);
     db.close();
   });
 
