@@ -12,6 +12,7 @@ on:
           - audit
           - inspect-details
           - dump-site-ui
+          - inspect-drafts
           - deploy-plugins
           - upgrade-snippets
           - verify-ui
@@ -176,6 +177,34 @@ jobs:
               echo "=== .HTACCESS SUMMARY (non-secret headers/rewrites) ==="
               head -n 60 .htaccess 2>/dev/null || echo "no .htaccess"
               echo "DUMP_SITE_UI: DONE"
+            elif [ "$ACTION" = "inspect-drafts" ]; then
+              wp eval '
+                foreach ([2047, 2048, 1981] as $pid) {
+                  $p = get_post($pid);
+                  if (!$p) { echo "=== DRAFT {$pid}: NOT FOUND ===\n"; continue; }
+                  $cats = wp_get_post_categories($pid, ["fields" => "names"]);
+                  $meta = get_post_meta($pid);
+                  echo "\n=== DRAFT {$pid} | status={$p->post_status} | date={$p->post_date} | thumb=" . get_post_thumbnail_id($pid) . " ===\n";
+                  echo "TITLE: {$p->post_title}\n";
+                  echo "SLUG: {$p->post_name}\n";
+                  echo "CATS: " . implode(", ", $cats) . "\n";
+                  foreach (["omnihub_source_id","omnihub_official_pdf_url","omnihub_canonical_source_url","omnihub_advertisement_number","omnihub_external_identity"] as $mk) {
+                    if (!empty($meta[$mk][0])) echo "META {$mk}: {$meta[$mk][0]}\n";
+                  }
+                  if (function_exists("ohd_info")) {
+                    $info = ohd_info($pid);
+                    echo "OHD_INFO: type=" . $info["type"] . " status=" . $info["status"] . " cls=" . $info["cls"] . " key=" . $info["key"] . " advt=" . $info["advt"] . " org=" . $info["org"] . " vac=" . $info["vac"] . "\n";
+                  }
+                  echo "--- TEXT PREVIEW (stripped) ---\n";
+                  echo substr(preg_replace("/\s+/", " ", wp_strip_all_tags($p->post_content)), 0, 1400) . "\n";
+                  echo "--- HTML LINKS ---\n";
+                  if (preg_match_all("#href=\"([^\"]+)\"#", $p->post_content, $hm)) {
+                    foreach (array_unique($hm[1]) as $u) echo "  LINK: {$u}\n";
+                  }
+                }
+                echo "\n=== CHECK PDF LINKS OF DRAFTS ===\n";
+              '
+              echo "INSPECT_DRAFTS: DONE"
             elif [ "$ACTION" = "upgrade-snippets" ]; then
               if [ ! -f "$HOME/.omnihub-stage/upgrade-snippets.php" ]; then
                 echo "::error::upgrade-snippets.php not staged"
