@@ -10,7 +10,9 @@ on:
         type: choice
         options:
           - audit
+          - inspect-details
           - deploy-plugins
+          - disable-yarpp
           - fix-favicon
           - flush-cache
 
@@ -40,7 +42,7 @@ jobs:
             exit 1
           fi
 
-      - name: Upload mu-plugins (when action=deploy-plugins)
+      - name: Stage plugin files (when action=deploy-plugins)
         if: github.event.inputs.action == 'deploy-plugins'
         uses: appleboy/scp-action@v0.1.7
         with:
@@ -49,7 +51,7 @@ jobs:
           key: ${{ secrets.WP_SSH_KEY }}
           port: ${{ secrets.WP_PORT || 65002 }}
           source: "wordpress-plugin/omnihub-govjobs-meta.php,wordpress-plugin/omnihub-brand-ux.php"
-          target: "domains/omnihubdaily.com/public_html/wp-content/mu-plugins/"
+          target: ".omnihub-stage/"
           strip_components: 1
 
       - name: Run WordPress action via SSH / WP-CLI
@@ -75,12 +77,58 @@ jobs:
 
             ACTION="${{ github.event.inputs.action }}"
             if [ "$ACTION" = "deploy-plugins" ]; then
+              # Never duplicate omnihub-govjobs-meta.php in mu-plugins if it already exists in wp-content/plugins/
               mkdir -p wp-content/mu-plugins
+              if [ -f "$HOME/.omnihub-stage/omnihub-brand-ux.php" ]; then
+                php -l "$HOME/.omnihub-stage/omnihub-brand-ux.php"
+                cp "$HOME/.omnihub-stage/omnihub-brand-ux.php" wp-content/mu-plugins/omnihub-brand-ux.php
+                echo "Updated mu-plugins/omnihub-brand-ux.php"
+              fi
+              if [ -f "$HOME/.omnihub-stage/omnihub-govjobs-meta.php" ]; then
+                php -l "$HOME/.omnihub-stage/omnihub-govjobs-meta.php"
+                EXISTING_META=$(find wp-content/plugins -maxdepth 2 -name 'omnihub-govjobs-meta.php' 2>/dev/null | head -1 || true)
+                if [ -n "$EXISTING_META" ]; then
+                  cp "$EXISTING_META" "$HOME/.omnihub-meta-backup.php"
+                  cp "$HOME/.omnihub-stage/omnihub-govjobs-meta.php" "$EXISTING_META"
+                  rm -f wp-content/mu-plugins/omnihub-govjobs-meta.php
+                  echo "Updated existing plugin in place: $EXISTING_META"
+                else
+                  cp "$HOME/.omnihub-stage/omnihub-govjobs-meta.php" wp-content/mu-plugins/omnihub-govjobs-meta.php
+                  echo "Installed mu-plugins/omnihub-govjobs-meta.php"
+                fi
+              fi
+              rm -rf "$HOME/.omnihub-stage"
               ls -la wp-content/mu-plugins/
-              php -l wp-content/mu-plugins/omnihub-govjobs-meta.php
-              php -l wp-content/mu-plugins/omnihub-brand-ux.php
               command -v wp >/dev/null && wp cache flush || true
+              command -v wp >/dev/null && wp litespeed-purge all 2>/dev/null || true
               echo "DEPLOY_PLUGINS: OK"
+            elif [ "$ACTION" = "disable-yarpp" ]; then
+              if command -v wp >/dev/null; then
+                wp plugin deactivate yet-another-related-posts-plugin || true
+                wp cache flush || true
+                wp litespeed-purge all 2>/dev/null || true
+              fi
+              echo "DISABLE_YARPP: OK"
+            elif [ "$ACTION" = "inspect-details" ]; then
+              echo "=== omnihub-govjobs-meta path ==="
+              find wp-content/plugins wp-content/mu-plugins -maxdepth 2 -name '*omnihub*' 2>/dev/null || true
+              echo "=== Code Snippets (active) ==="
+              if command -v wp >/dev/null; then
+                PREFIX=$(wp db prefix)
+                wp db query "SELECT id, name, scope, active FROM ${PREFIX}snippets ORDER BY active DESC, id ASC;" 2>/dev/null || echo "no snippets table"
+                echo "=== Check Post 1982 (WI vs W1) ==="
+                wp db query "SELECT ID, post_title, (post_content LIKE '%WI/03/2026%') AS has_wi, (post_content LIKE '%W1/03/2026%') AS has_w1, (post_content LIKE '%Related Updates%') AS has_related_updates FROM ${PREFIX}posts WHERE ID=1982;" 2>/dev/null || true
+                echo "=== Active snippet names mentioning related/favicon/pdf ==="
+                wp db query "SELECT id, name, active, LEFT(code, 300) AS preview FROM ${PREFIX}snippets WHERE code LIKE '%related%' OR code LIKE '%PDF-url%' OR code LIKE '%favicon%' OR code LIKE '%omnihub%' OR name LIKE '%related%' OR name LIKE '%PDF%';" 2>/dev/null || true
+                echo "=== YARPP auto_display setting ==="
+                wp option get yarpp --format=json 2>/dev/null | head -c 800 || true
+                echo ""
+                echo "=== Site Icon URL ==="
+                wp eval 'echo get_site_icon_url(32) . "\n";' 2>/dev/null || true
+                echo "=== Draft/Published post counts ==="
+                wp db query "SELECT post_status, COUNT(*) AS cnt FROM ${PREFIX}posts WHERE post_type='post' GROUP BY post_status;" 2>/dev/null || true
+              fi
+              echo "INSPECT_DETAILS: DONE"
             elif [ "$ACTION" = "flush-cache" ]; then
               command -v wp >/dev/null && wp cache flush || echo "wp-cli not found"
               command -v wp >/dev/null && wp litespeed-purge all 2>/dev/null || true
@@ -89,6 +137,7 @@ jobs:
               if command -v wp >/dev/null; then
                 ICON=$(wp option get site_icon || true)
                 echo "current site_icon=$ICON"
+                wp eval 'echo "site_icon_url=" . get_site_icon_url(32) . "\n";' 2>/dev/null || true
               fi
               ls -la favicon.ico 2>/dev/null || echo "favicon.ico missing at docroot"
             else
