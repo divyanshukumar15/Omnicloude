@@ -422,16 +422,12 @@ $updates = array(
     11 => $snippet_11,
 );
 
-// Syntax check every snippet before touching the DB.
+// Syntax check every snippet natively (Hostinger disables exec() inside PHP CLI).
 foreach ($updates as $id => $code) {
-    $tmp = tempnam(sys_get_temp_dir(), 'ohd_snip_');
-    file_put_contents($tmp, "<?php\n" . $code . "\n");
-    $out = array();
-    $ret = 0;
-    exec('php -l ' . escapeshellarg($tmp) . ' 2>&1', $out, $ret);
-    unlink($tmp);
-    if ($ret !== 0) {
-        fwrite(STDERR, "SYNTAX_ERROR snippet #{$id}: " . implode("\n", $out) . "\n");
+    try {
+        token_get_all("<?php\n" . $code . "\n", TOKEN_PARSE);
+    } catch (ParseError $e) {
+        fwrite(STDERR, "SYNTAX_ERROR snippet #{$id}: " . $e->getMessage() . " (line " . $e->getLine() . ")\n");
         exit(1);
     }
     echo "SYNTAX_OK snippet #{$id}\n";
