@@ -29,6 +29,7 @@ const testFiles = [
   path.resolve(import.meta.dirname, 'wordpress/job-posting-indexing.test.ts'),
   path.resolve(import.meta.dirname, 'wordpress/trust-box.test.ts'),
   path.resolve(import.meta.dirname, 'wordpress/social-alert-builder.test.ts'),
+  path.resolve(import.meta.dirname, 'wordpress/notice-template.test.ts'),
   path.resolve(import.meta.dirname, 'api/security-layer.test.ts'),
   path.resolve(import.meta.dirname, 'api/operations.test.ts'),
   path.resolve(import.meta.dirname, 'scheduler/scheduler-claim.test.ts'),
