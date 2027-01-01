@@ -14,6 +14,7 @@ const testFiles = [
   path.resolve(import.meta.dirname, 'database/schema-migration.test.ts'),
   path.resolve(import.meta.dirname, 'pipeline-and-jobs.test.ts'),
   path.resolve(import.meta.dirname, 'pipeline-fanout.test.ts'),
+  path.resolve(import.meta.dirname, 'jobs/gate-requeue.test.ts'),
   path.resolve(import.meta.dirname, 'ingestion/ingestion-pipeline.test.ts'),
   path.resolve(import.meta.dirname, 'extraction/extraction.test.ts'),
   path.resolve(import.meta.dirname, 'extraction/bihar-field-patterns.test.ts'),

@@ -50,6 +50,28 @@ export interface RecoveredStaleJobRecord {
   reason: string;
 }
 
+export interface RequeueCandidateQuery {
+  stage: PipelineStageName;
+  /** Error codes considered re-runnable. Empty / omitted = any terminal failure at that stage. */
+  errorCodes?: string[];
+  /** Case-insensitive substrings matched against error_message (catches codes embedded in a gate message). */
+  errorMessagePatterns?: string[];
+  limit?: number;
+  /**
+   * When false (default) only FAILED / PARTIAL_FAILED jobs are returned.
+   * When true, PENDING jobs whose attempts >= max_attempts (never claimable) are included too.
+   */
+  includeExhaustedPending?: boolean;
+}
+
+export interface RequeueForReparseInput {
+  /** Earlier stage the job restarts from (TEXT_EXTRACTION re-parses; STRUCTURED_EXTRACTION re-reads fields). */
+  toStage: PipelineStageName;
+  /** Fresh retry budget for the new attempt. Defaults to the job's existing max_attempts. */
+  maxAttempts?: number;
+  nowIso?: string;
+}
+
 export interface CreateProcessingJobRecord {
   job_id?: string;
   parent_job_id?: string | null;
@@ -110,6 +132,19 @@ export interface IProcessingJobRepository {
   scheduleRetry(jobId: string, input: ScheduleRetryInput): ProcessingJobEntity | null;
 
   requeueJob(jobId: string, nowIso?: string): ProcessingJobEntity | null;
+
+  /**
+   * Jobs that can be re-run through an earlier parsing stage: terminal gate failures whose error code is
+   * in `errorCodes` (or any FAILED/PARTIAL_FAILED job when the list is empty) plus PENDING jobs whose retry
+   * budget is already exhausted so no worker will ever claim them again.
+   */
+  listRequeueCandidates(input: RequeueCandidateQuery): ProcessingJobEntity[];
+
+  /**
+   * Resets a terminal gate-stuck job to PENDING at an earlier stage with a fresh retry budget, so the
+   * pipeline re-parses the document with the current parser. Never touches RUNNING or COMPLETED jobs.
+   */
+  requeueForReparse(jobId: string, input: RequeueForReparseInput): ProcessingJobEntity | null;
 
   recoverStaleJobs(options?: RecoverStaleJobsOptions): RecoveredStaleJobRecord[];
 
