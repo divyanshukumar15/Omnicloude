@@ -94,7 +94,7 @@ jobs:
               cd /opt/omnihub && git pull --ff-only && bash scripts/report.sh
             else
               docker ps --filter name=omnihub --format '{{.Names}} {{.Image}} {{.Status}}'
-              curl -fsS --max-time 5 http://127.0.0.1:3000/api/health >/dev/null && echo "HEALTH: OK" || echo "HEALTH: FAIL"
-              curl -fsS --max-time 5 http://127.0.0.1:3000/api/ready >/dev/null && echo "READY: OK" || echo "READY: NOT_READY"
+              curl -fsS --max-time 5 http://127.0.0.1:3000/health >/dev/null && echo "HEALTH: OK" || echo "HEALTH: FAIL"
+              curl -fsS --max-time 10 http://127.0.0.1:3000/api/ready >/dev/null && echo "READY: OK" || echo "READY: NOT_READY"
               docker logs --tail 30 omnihub 2>&1 | grep -viE 'key|token|secret|password'
             fi

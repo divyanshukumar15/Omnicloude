@@ -26,4 +26,4 @@ apt-get clean 2>/dev/null || true
 find /var/log -name '*.gz' -mtime +7 -delete 2>/dev/null || true
 echo "== AFTER =="; df -h / | tail -1
 docker system df || true
-curl -fsS --max-time 5 http://127.0.0.1:3000/api/health >/dev/null && echo "HEALTH: OK" || echo "HEALTH: FAIL"
+curl -fsS --max-time 5 http://127.0.0.1:3000/health >/dev/null && echo "HEALTH: OK" || echo "HEALTH: FAIL"

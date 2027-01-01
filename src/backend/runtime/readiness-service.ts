@@ -557,10 +557,10 @@ export async function evaluateSystemReadiness(
     blockers.push(`Pipeline stages not registered: ${missingStages.join(', ')}`);
   }
 
-  // 9. WordPress configuration / authentication
-  const wpClient = createWordPressClient();
+  // 9. WordPress configuration / authentication (bounded probe timeout, no retries so /api/health stays fast)
+  const wpClient = createWordPressClient({ timeoutMs: remoteTimeoutMs, maxRetries: 0 });
   const wpReadiness = await cachedProbe(
-    `wp|${config.OMNIHUB_WP_URL ?? ''}|${config.OMNIHUB_WP_USERNAME ?? ''}|${config.OMNIHUB_WP_APP_PASSWORD ? 'pw' : 'nopw'}`,
+    `wp|${config.OMNIHUB_WP_URL ?? ''}|${config.OMNIHUB_WP_USERNAME ?? ''}|${config.OMNIHUB_WP_APP_PASSWORD ? 'pw' : 'nopw'}|${remoteTimeoutMs}`,
     () => wpClient.checkReadiness()
   );
   const wpDep: DependencyStatusReport = {

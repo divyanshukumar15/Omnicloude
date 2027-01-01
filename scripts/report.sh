@@ -8,7 +8,7 @@ redact() { sed -E -e 's/(Bearer|Basic)[[:space:]]+[A-Za-z0-9._~+\/=-]+/\1 [REDAC
 echo "=== report $(date -Is) commit $(git log -1 --oneline) ==="
 docker ps --filter name=omnihub --format '{{.Names}} {{.Image}} {{.Status}}'
 echo "image: $(docker inspect -f '{{.Image}}' omnihub 2>/dev/null | cut -c8-19)"
-curl -fsS --max-time 5 http://127.0.0.1:3000/api/health >/dev/null && echo "HEALTH: OK" || echo "HEALTH: FAIL"
+curl -fsS --max-time 5 http://127.0.0.1:3000/health >/dev/null && echo "HEALTH: OK" || echo "HEALTH: FAIL"
 echo "--- /api/status (trimmed) ---"
 docker exec omnihub node -e '
   const port = process.env.PORT || 3000;
