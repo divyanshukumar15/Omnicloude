@@ -37,3 +37,39 @@ test('weak recruitment titles are detected', () => {
   assert.ok(isWeakRecruitmentTitle('Posts', 'Staff Selection Commission'));
   assert.ok(!isWeakRecruitmentTitle('02 कम्प्यूटर ऑपरेटर के चयन हेतु', 'District Administration, Saran'));
 });
+
+test('resolveOfficialPortalUrl replaces S3/S3WaaS CDN hosts with real official portal', async () => {
+  const { resolveOfficialPortalUrl } = await import('../../src/backend/wordpress/content-builder.ts');
+  assert.equal(
+    resolveOfficialPortalUrl(
+      'IN-BIHAR-NIT-PATNA',
+      'https://nitp-database-s3.s3.ap-south-1.amazonaws.com/notices/default/abc.pdf',
+      'https://nitp-database-s3.s3.ap-south-1.amazonaws.com/notices/default/abc.pdf'
+    ),
+    'https://www.nitp.ac.in'
+  );
+  assert.equal(
+    resolveOfficialPortalUrl(
+      'IN-BIHAR-DCOURT-KAIMUR',
+      'https://cdnbbsr.s3waas.gov.in/s3ec044/uploads/2026/11/x.pdf',
+      'https://cdnbbsr.s3waas.gov.in/s3ec044/uploads/2026/11/x.pdf'
+    ),
+    'https://kaimur.dcourts.gov.in'
+  );
+  assert.equal(
+    resolveOfficialPortalUrl('IN-CENTRAL-SSC', 'https://ssc.gov.in/api/a.pdf', 'https://ssc.gov.in/notice'),
+    'https://ssc.gov.in'
+  );
+});
+
+test('buildSeoSlug produces concise keyword-rich slug instead of UUID identity hash', async () => {
+  const { buildSeoSlug } = await import('../../src/backend/wordpress/content-builder.ts');
+  const slug = buildSeoSlug(
+    'SSC Stenographer Grade C & D 2026 Result Out: Skill Test ke liye Shortlist',
+    'omnihub-in-central-ssc-rec-5741885f192de4df2fa2dfdd-4aad98dd2b10'
+  );
+  assert.ok(slug.startsWith('ssc-stenographer-grade-c-and-d-2026-result'));
+  assert.ok(!slug.includes('omnihub-in-central'));
+  assert.ok(slug.length <= 68);
+});
+

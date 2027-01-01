@@ -1,10 +1,11 @@
 <?php
 /**
  * Plugin Name: OmniHub Brand & UX Polish
- * Description: Companion mu-plugin for OmniHub Daily: responsive brand styling for job cards,
- *              clean self-excluding Related Updates shortcode, favicon.ico 404 fix (when Site Icon
- *              is set), and better empty-category guidance.
- * Version:     1.0.0
+ * Description: Companion mu-plugin for OmniHub Daily: unified brand tokens, responsive styling for
+ *              job cards & archives, header logo sizing guard, self-excluding Related Updates
+ *              shortcode, favicon.ico 301 redirect (when Site Icon is set), and helpful
+ *              empty-category guidance (including Kadence theme hook).
+ * Version:     1.1.0
  * License:     Apache-2.0
  *
  * Install as a must-use plugin: copy to wp-content/mu-plugins/omnihub-brand-ux.php.
@@ -30,78 +31,75 @@ add_action('template_redirect', function () {
 }, 1);
 
 /**
- * 2. Brand-grade, mobile-first styling for OmniHub job notification articles.
+ * 2. Unified, brand-grade, mobile-first styling (aligned with Code Snippets #7-#11).
  */
 add_action('wp_head', function () {
-    if (!is_singular('post') && !is_archive() && !is_home()) {
+    if (!is_singular('post') && !is_archive() && !is_home() && !is_search()) {
         return;
     }
     ?>
 <style id="omnihub-brand-ux">
+:root {
+    --oh-navy: #0B3D91;
+    --oh-navy-dark: #072A66;
+    --oh-orange: #FF7A00;
+    --oh-green: #12A150;
+    --oh-red: #C94141;
+    --oh-amber: #9A6700;
+    --oh-bg: #F5F8FC;
+    --oh-text: #0F172A;
+    --oh-muted: #5B6B7C;
+    --oh-line: #E2E8F0;
+}
+.custom-logo-link img,
+.site-branding img.custom-logo,
+.site-logo img {
+    max-height: 44px !important;
+    width: auto !important;
+    height: auto !important;
+    object-fit: contain;
+    vertical-align: middle;
+}
 .omnihub-govjob-notification {
-    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Noto Sans", sans-serif;
+    font-family: Inter, "Noto Sans", "Noto Sans Devanagari", system-ui, -apple-system, sans-serif;
     line-height: 1.65;
-    color: #1f2328;
+    color: var(--oh-text);
 }
-.omnihub-govjob-notification h2 {
-    margin: 24px 0 10px;
-    padding-bottom: 6px;
-    border-bottom: 2px solid #e6edf5;
-    font-size: 1.2rem;
-    color: #0b2a5b;
-}
-.omnihub-govjob-notification table {
-    width: 100%;
-    border-collapse: collapse;
-    margin: 0 0 16px;
-    font-size: 0.95rem;
-    display: block;
-    overflow-x: auto;
-}
-.omnihub-govjob-notification th,
-.omnihub-govjob-notification td {
-    border: 1px solid #d8dee6;
-    padding: 9px 12px;
-    text-align: left;
-    vertical-align: top;
-}
-.omnihub-govjob-notification th {
-    background: #f4f7fb;
-    color: #0b2a5b;
-    font-weight: 600;
-    min-width: 140px;
-}
-.omnihub-applications-closed {
-    border-left: 4px solid #9a6700;
+.omnihub-govjob-notification .omnihub-applications-closed {
+    border: 1px solid #d29922;
+    border-left: 4px solid var(--oh-amber);
     background: #fff8c5;
     padding: 10px 14px;
-    border-radius: 6px;
+    border-radius: 8px;
     color: #5c3d00;
 }
-.omnihub-pdf-archived {
-    color: #57606a;
+.omnihub-govjob-notification .omnihub-pdf-archived {
+    color: #ffffff;
 }
 .omnihub-accordion {
     background: #fafbfc;
+    border: 1px solid var(--oh-line);
+    border-radius: 10px;
 }
 .omnihub-accordion[open] {
     background: #ffffff;
 }
 .omnihub-accordion summary {
-    color: #0b2a5b;
+    color: var(--oh-navy);
     list-style-position: inside;
+    min-height: 28px;
 }
 .omnihub-related-updates {
     margin: 24px 0 0;
     padding: 14px 16px;
-    border: 1px solid #d8dee6;
-    border-radius: 8px;
-    background: #f7f9fc;
+    border: 1px solid var(--oh-line);
+    border-radius: 12px;
+    background: #ffffff;
 }
 .omnihub-related-updates h3 {
     margin: 0 0 10px;
     font-size: 1.05rem;
-    color: #0b2a5b;
+    color: var(--oh-navy);
 }
 .omnihub-related-updates ul {
     margin: 0;
@@ -112,8 +110,48 @@ add_action('wp_head', function () {
 }
 .omnihub-related-meta {
     font-size: 0.85rem;
-    color: #57606a;
+    color: var(--oh-muted);
     margin-left: 6px;
+}
+.omnihub-empty-cat {
+    background: #ffffff;
+    border: 1px solid var(--oh-line);
+    border-left: 4px solid var(--oh-navy);
+    border-radius: 12px;
+    padding: 18px;
+    margin: 18px 0;
+}
+.omnihub-empty-cat h3 {
+    margin: 0 0 8px;
+    color: var(--oh-navy);
+    font-size: 1.15rem;
+}
+.omnihub-empty-links {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-top: 12px;
+}
+.omnihub-empty-links a {
+    display: inline-block;
+    padding: 8px 14px;
+    border-radius: 999px;
+    background: #EEF4FF;
+    color: var(--oh-navy);
+    font-weight: 600;
+    font-size: 0.9rem;
+    text-decoration: none;
+    border: 1px solid #C7D9F8;
+}
+.omnihub-empty-links a:hover {
+    background: var(--oh-navy);
+    color: #ffffff;
+}
+.archive .entry.loop-entry,
+.search .entry.loop-entry {
+    border-radius: 12px;
+    border: 1px solid var(--oh-line);
+    box-shadow: 0 2px 10px rgba(15, 23, 42, 0.05);
 }
 </style>
     <?php
@@ -195,17 +233,63 @@ add_shortcode('omnihub_related_jobs', function ($atts) {
 });
 
 /**
- * 4. Helpful empty-category fallback instead of raw default WordPress "Nothing Found" text.
+ * 4. Helpful empty-category fallback for standard WP & Kadence themes instead of raw "Nothing Found".
  */
-add_action('loop_no_results', function () {
+function omnihub_render_empty_category_card() {
+    static $rendered = false;
+    if ($rendered || !is_category()) {
+        return;
+    }
+    $rendered = true;
+    $cat = single_cat_title('', false);
+    $quick = array(
+        array('Latest Verified Results', 'result'),
+        array('Answer Keys', 'answer-key'),
+        array('Bihar Jobs', 'bihar-jobs'),
+    );
+    $links = '<a href="' . esc_url(home_url('/')) . '">Home (All Updates)</a>';
+    foreach ($quick as $q) {
+        $term = get_category_by_slug($q[1]);
+        if ($term && $term->count > 0) {
+            $links .= '<a href="' . esc_url(get_category_link($term)) . '">' . esc_html($q[0]) . ' (' . (int) $term->count . ')</a>';
+        }
+    }
+    $age_page = get_page_by_path('age-calculator');
+    if ($age_page) {
+        $links .= '<a href="' . esc_url(get_permalink($age_page)) . '">Age Calculator</a>';
+    }
+    echo '<div class="omnihub-empty-cat">';
+    echo '<h3>Abhi ' . esc_html($cat) . ' me naya verified update nahi hai</h3>';
+    echo '<p style="margin:0;">Sirf official PDF se verify kiye gaye notifications hi yahan publish hote hain. Tab tak niche diye active sections dekhein:</p>';
+    echo '<div class="omnihub-empty-links">' . $links . '</div>';
+    echo '</div>';
+}
+
+add_action('loop_no_results', 'omnihub_render_empty_category_card');
+add_action('kadence_archive_no_results', 'omnihub_render_empty_category_card');
+add_action('wp_footer', function () {
     if (!is_category()) {
         return;
     }
-    $cat = single_cat_title('', false);
-    $home = esc_url(home_url('/'));
-    echo '<div class="omnihub-related-updates" style="margin-top:16px;">';
-    echo '<h3>Abhi ' . esc_html($cat) . ' mein naya update uplabdh nahi hai</h3>';
-    echo '<p style="margin:0 0 8px;">Naye official notifications verify hote hi yahan publish kiye jaate hain.</p>';
-    echo '<p style="margin:0;"><a href="' . $home . '">Saare Latest Verified Updates Dekhein &rarr;</a></p>';
-    echo '</div>';
-});
+    global $wp_query;
+    if ($wp_query && $wp_query->post_count === 0) {
+        ?>
+<script>
+(function(){
+  if (document.querySelector('.omnihub-empty-cat')) return;
+  var target = document.querySelector('#archive-container, .content-area .site-main, .content-area');
+  if (!target) return;
+  var box = document.createElement('div');
+  box.innerHTML = <?php
+      ob_start();
+      omnihub_render_empty_category_card();
+      echo wp_json_encode(ob_get_clean());
+  ?>;
+  var defErr = target.querySelector('.no-results, .error-404');
+  if (defErr) { defErr.replaceWith(box.firstElementChild); }
+  else { target.appendChild(box.firstElementChild); }
+})();
+</script>
+        <?php
+    }
+}, 50);

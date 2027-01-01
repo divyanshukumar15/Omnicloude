@@ -702,7 +702,9 @@ describe('WordPress Publishing Layer End-to-End & Mocked REST Server Tests', () 
     assert.equal(output.wpStatus, 'publish');
     assert.equal(output.featuredMediaId, 901);
     assert.equal(output.operation, 'CREATED');
-    assert.ok(String(output.permalink).startsWith(`${mockWpBaseUrl}/jobs/omnihub-`));
+    assert.ok(String(output.permalink).startsWith(`${mockWpBaseUrl}/jobs/`));
+    assert.ok(!String(output.permalink).startsWith(`${mockWpBaseUrl}/jobs/omnihub-`));
+    assert.ok(String(output.externalIdentityKey).startsWith('omnihub-'));
 
     // Verify persisted publishing_records row in SQLite
     const records = repos.publishing.findByRecruitment(recId);
