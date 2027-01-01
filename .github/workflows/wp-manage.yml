@@ -10,6 +10,7 @@ on:
         type: choice
         options:
           - audit
+          - audit-site-full
           - inspect-details
           - dump-site-ui
           - inspect-drafts
@@ -47,15 +48,15 @@ jobs:
             exit 1
           fi
 
-      - name: Stage plugin/snippet files (when action=deploy-plugins, upgrade-snippets, or fix-drafts)
-        if: github.event.inputs.action == 'deploy-plugins' || github.event.inputs.action == 'upgrade-snippets' || github.event.inputs.action == 'fix-drafts'
+      - name: Stage plugin/snippet files
+        if: github.event.inputs.action == 'deploy-plugins' || github.event.inputs.action == 'upgrade-snippets' || github.event.inputs.action == 'fix-drafts' || github.event.inputs.action == 'audit-site-full'
         uses: appleboy/scp-action@v0.1.7
         with:
           host: ${{ secrets.WP_HOST }}
           username: ${{ secrets.WP_USER }}
           key: ${{ secrets.WP_SSH_KEY }}
           port: ${{ secrets.WP_PORT || 65002 }}
-          source: "wordpress-plugin/omnihub-govjobs-meta.php,wordpress-plugin/omnihub-brand-ux.php,wordpress-plugin/upgrade-snippets.php,wordpress-plugin/fix-drafts.php"
+          source: "wordpress-plugin/omnihub-govjobs-meta.php,wordpress-plugin/omnihub-brand-ux.php,wordpress-plugin/upgrade-snippets.php,wordpress-plugin/fix-drafts.php,wordpress-plugin/audit-site-full.php"
           target: ".omnihub-stage/"
           strip_components: 1
 
@@ -217,6 +218,14 @@ jobs:
               command -v wp >/dev/null && wp cache flush || true
               command -v wp >/dev/null && wp litespeed-purge all 2>/dev/null || true
               echo "FIX_DRAFTS_WORKFLOW: OK"
+            elif [ "$ACTION" = "audit-site-full" ]; then
+              if [ ! -f "$HOME/.omnihub-stage/audit-site-full.php" ]; then
+                echo "::error::audit-site-full.php not staged"
+                exit 1
+              fi
+              php -l "$HOME/.omnihub-stage/audit-site-full.php"
+              wp eval-file "$HOME/.omnihub-stage/audit-site-full.php"
+              rm -rf "$HOME/.omnihub-stage"
             elif [ "$ACTION" = "upgrade-snippets" ]; then
               if [ ! -f "$HOME/.omnihub-stage/upgrade-snippets.php" ]; then
                 echo "::error::upgrade-snippets.php not staged"

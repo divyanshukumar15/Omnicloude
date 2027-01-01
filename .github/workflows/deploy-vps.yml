@@ -15,6 +15,7 @@ on:
           - prune
           - report
           - diagnose
+          - requeue-dry-run
 
 permissions:
   contents: read
@@ -36,7 +37,7 @@ jobs:
         run: |
           A="${{ github.event.inputs.action }}"
           case "$A" in
-            enable-indexing|status|deploy|prune|report|diagnose) ;;
+            enable-indexing|status|deploy|prune|report|diagnose|requeue-dry-run) ;;
             *) echo "::error::Invalid action: $A"; exit 1 ;;
           esac
           echo "action=$A" >> "$GITHUB_OUTPUT"
@@ -95,6 +96,9 @@ jobs:
               cd /opt/omnihub && git pull --ff-only && bash scripts/report.sh
             elif [ "${{ steps.pick.outputs.action }}" = "diagnose" ]; then
               cd /opt/omnihub && git pull --ff-only && bash scripts/diagnose.sh
+            elif [ "${{ steps.pick.outputs.action }}" = "requeue-dry-run" ]; then
+              docker exec omnihub node src/backend/jobs/requeue-gate-blocked-cli.ts --dry-run --include-exhausted
+              echo "REQUEUE_DRY_RUN: DONE"
             else
               docker ps --filter name=omnihub --format '{{.Names}} {{.Image}} {{.Status}}'
               curl -fsS --max-time 5 http://127.0.0.1:3000/health >/dev/null && echo "HEALTH: OK" || echo "HEALTH: FAIL"

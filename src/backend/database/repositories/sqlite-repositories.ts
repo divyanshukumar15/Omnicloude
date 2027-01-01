@@ -36,6 +36,8 @@ import type {
   ScheduleRetryInput,
   RecoverStaleJobsOptions,
   RecoveredStaleJobRecord,
+  RequeueCandidateQuery,
+  RequeueForReparseInput,
   IAuditLogRepository,
   ISourceRepository,
   ISourceDocumentRepository,
@@ -760,6 +762,75 @@ export class SqliteProcessingJobRepository implements IProcessingJobRepository {
         RETURNING *
       `)
       .get(nowIso, jobId) as unknown as ProcessingJobEntity | undefined;
+
+    return updated ?? null;
+  }
+
+  listRequeueCandidates(input: RequeueCandidateQuery): ProcessingJobEntity[] {
+    const limit = Math.min(Math.max(input.limit ?? 500, 1), 5000);
+    const errorCodes = (input.errorCodes ?? []).filter(Boolean);
+    const messagePatterns = (input.errorMessagePatterns ?? []).filter(Boolean);
+
+    const statusClause = input.includeExhaustedPending
+      ? "(status IN ('FAILED', 'PARTIAL_FAILED') OR (status = 'PENDING' AND attempts >= max_attempts))"
+      : "status IN ('FAILED', 'PARTIAL_FAILED')";
+
+    const filters: string[] = [`stage = ?`, statusClause];
+    const params: unknown[] = [input.stage];
+
+    if (errorCodes.length > 0 || messagePatterns.length > 0) {
+      const ors: string[] = [];
+      if (errorCodes.length > 0) {
+        ors.push(`error_code IN (${errorCodes.map(() => '?').join(', ')})`);
+        params.push(...errorCodes);
+      }
+      for (const pattern of messagePatterns) {
+        ors.push(`error_message LIKE ? ESCAPE '\\'`);
+        params.push(`%${pattern.replace(/[%_\\]/g, (m) => `\\${m}`)}%`);
+      }
+      filters.push(`(${ors.join(' OR ')})`);
+    }
+
+    const stmt = this.db.prepare(
+      `SELECT * FROM processing_jobs
+       WHERE ${filters.join(' AND ')}
+       ORDER BY created_at ASC, rowid ASC
+       LIMIT ?`
+    );
+    params.push(limit);
+    return stmt.all(...(params as never[])) as unknown as ProcessingJobEntity[];
+  }
+
+  requeueForReparse(jobId: string, input: RequeueForReparseInput): ProcessingJobEntity | null {
+    const nowIso = input.nowIso ?? new Date().toISOString();
+    const maxAttempts =
+      typeof input.maxAttempts === 'number' && input.maxAttempts > 0 ? input.maxAttempts : null;
+
+    const updated = this.db
+      .prepare(`
+        UPDATE processing_jobs
+        SET status = 'PENDING',
+            stage = ?,
+            attempts = 0,
+            max_attempts = COALESCE(?, max_attempts),
+            claimed_by = NULL,
+            claimed_at = NULL,
+            lease_expires_at = NULL,
+            next_retry_at = NULL,
+            completed_at = NULL,
+            started_at = NULL,
+            error_code = NULL,
+            error_message = NULL,
+            updated_at = ?
+        WHERE job_id = ?
+          AND stage <> ?
+          AND status IN ('FAILED', 'PARTIAL_FAILED', 'PAUSED', 'PENDING')
+          AND (status <> 'PENDING' OR attempts >= max_attempts)
+        RETURNING *
+      `)
+      .get(input.toStage, maxAttempts, nowIso, jobId, input.toStage) as unknown as
+      | ProcessingJobEntity
+      | undefined;
 
     return updated ?? null;
   }
