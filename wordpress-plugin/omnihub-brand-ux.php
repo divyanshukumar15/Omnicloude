@@ -6,7 +6,7 @@
  *              header logo guard, clean archive & post polish, interactive 2-column Age Calculator
  *              shortcode with DD/MM/YYYY readout, Rank Math breadcrumbs, favicon.ico 301 fallback,
  *              and Kadence-compatible empty-category guidance.
- * Version:     1.4.0
+ * Version:     1.4.2
  * License:     Apache-2.0
  *
  * Install as a must-use plugin: copy to wp-content/mu-plugins/omnihub-brand-ux.php.
@@ -40,6 +40,23 @@ add_filter('get_the_author_meta', function ($value, $field) {
     }
     return $value;
 }, 10, 2);
+
+/**
+ * 0b. Crisp full-resolution 16:9 featured images (stops blurry 768px upscaling on 3x mobile screens).
+ */
+add_filter('post_thumbnail_size', function ($size) {
+    if (is_admin()) {
+        return $size;
+    }
+    if (is_archive() || is_home() || is_search() || is_singular('post')) {
+        return 'full';
+    }
+    return $size;
+}, 20);
+
+add_filter('jpeg_quality', function () {
+    return 92;
+});
 
 /**
  * 1. Redirect /favicon.ico requests to the configured WordPress Site Icon (fallback when no static file).
@@ -117,6 +134,61 @@ add_action('wp_head', function () {
 .single-post nav.navigation.post-navigation,
 .single-post footer.entry-footer {
     display: none !important;
+}
+/* Fix Kadence 2:3/3:2 crop on 16:9 OmniHub Daily featured banners (mobile & desktop) */
+.loop-entry .post-thumbnail,
+.post-thumbnail.kadence-thumbnail-ratio-2-3,
+.post-thumbnail.kadence-thumbnail-ratio-16-9,
+.single-post .post-thumbnail.article-post-thumbnail {
+    position: relative !important;
+    padding-bottom: 0 !important;
+    height: auto !important;
+    width: 100% !important;
+    display: block !important;
+    background: #071936 !important;
+    overflow: hidden !important;
+}
+.single-post .post-thumbnail.article-post-thumbnail {
+    border-radius: 14px !important;
+    margin: 0 0 18px !important;
+    box-shadow: 0 6px 20px rgba(7, 25, 54, .1);
+}
+.post-thumbnail .post-thumbnail-inner,
+.post-thumbnail.kadence-thumbnail-ratio-2-3 .post-thumbnail-inner,
+.post-thumbnail.article-post-thumbnail .post-thumbnail-inner {
+    position: static !important;
+    padding-bottom: 0 !important;
+    height: auto !important;
+    width: 100% !important;
+    display: block !important;
+}
+.post-thumbnail img,
+.post-thumbnail .post-thumbnail-inner img,
+.loop-entry .post-thumbnail img,
+.single-post .post-thumbnail img {
+    position: static !important;
+    top: auto !important;
+    left: auto !important;
+    width: 100% !important;
+    height: auto !important;
+    max-width: 100% !important;
+    aspect-ratio: 16 / 9 !important;
+    object-fit: contain !important;
+    object-position: center !important;
+    display: block !important;
+    transform: none !important;
+}
+.archive .loop-entry.entry,
+.search .loop-entry.entry {
+    border-radius: 14px !important;
+    overflow: hidden !important;
+    border: 1px solid var(--oh-line) !important;
+    box-shadow: 0 4px 16px rgba(7, 25, 54, .06) !important;
+    background: #FFFFFF !important;
+}
+.archive .loop-entry .entry-content-wrap,
+.search .loop-entry .entry-content-wrap {
+    padding: 16px 18px 20px !important;
 }
 .omnihub-govjob-notification {
     font-family: Inter, "Noto Sans", "Noto Sans Devanagari", system-ui, -apple-system, sans-serif;

@@ -78,43 +78,44 @@ def render(title, badge, site_name='OmniHub Daily', site_domain='omnihubdaily.co
     d.ellipse([W - 330, -170, W + 170, 330], outline=(36, 78, 150), width=40)
 
     logo_path = os.path.join(D, 'logo.png')
-    text_x = 60
+    margin_x = 78
+    text_x = margin_x
     if os.path.exists(logo_path):
         with Image.open(logo_path) as raw_logo:
             logo = raw_logo.convert('RGBA').resize((76, 76), Image.LANCZOS)
-        im.paste(logo, (60, 52), logo)
-        text_x = 152
+        im.paste(logo, (margin_x, 52), logo)
+        text_x = margin_x + 92
 
     d.text((text_x, 58), site_name, font=load_font('Poppins-Bold', 34), fill=WHITE)
     d.text((text_x + 1, 100), 'Sarkari Naukri • Result • Admit Card', font=load_font('Poppins-Medium', 19), fill=SOFT)
     bf = load_font('Poppins-SemiBold', 22)
     bw = d.textlength(badge, font=bf)
-    d.rounded_rectangle([60, 175, 60 + bw + 40, 219], radius=22, fill=ORANGE)
-    d.text((80, 182), badge, font=bf, fill=WHITE)
+    d.rounded_rectangle([margin_x, 175, margin_x + bw + 40, 219], radius=22, fill=ORANGE)
+    d.text((margin_x + 20, 182), badge, font=bf, fill=WHITE)
 
-    size = 58
+    size = 56
     lines = [title]
     tf = load_font('Poppins-Bold', size)
     while size > 34:
         tf = load_font('Poppins-Bold', size)
-        lines = wrap(d, title, tf, W - 140)
+        lines = wrap(d, title, tf, W - (margin_x * 2))
         if len(lines) <= 4:
             break
         size -= 4
     lines = lines[:4]
     y = 250
     for ln in lines:
-        d.text((60, y), ln, font=tf, fill=WHITE)
+        d.text((margin_x, y), ln, font=tf, fill=WHITE)
         y += int(size * 1.25)
 
     d.rectangle([0, H - 70, W, H], fill=(8, 30, 66))
-    d.ellipse([60, H - 47, 82, H - 25], fill=(34, 170, 90))
-    d.line([(65, H - 36), (70, H - 31), (78, H - 41)], fill=WHITE, width=3)
-    d.text((94, H - 52), 'Official source se verified', font=load_font('Poppins-Medium', 22), fill=SOFT)
+    d.ellipse([margin_x, H - 47, margin_x + 22, H - 25], fill=(34, 170, 90))
+    d.line([(margin_x + 5, H - 36), (margin_x + 10, H - 31), (margin_x + 18, H - 41)], fill=WHITE, width=3)
+    d.text((margin_x + 34, H - 52), 'Official source se verified', font=load_font('Poppins-Medium', 22), fill=SOFT)
     dom_font = load_font('Poppins-SemiBold', 24)
-    d.text((W - 60 - d.textlength(site_domain, font=dom_font), H - 54), site_domain, font=dom_font, fill=ORANGE)
+    d.text((W - margin_x - d.textlength(site_domain, font=dom_font), H - 54), site_domain, font=dom_font, fill=ORANGE)
     b = io.BytesIO()
-    im.save(b, 'JPEG', quality=88, optimize=True)
+    im.save(b, 'JPEG', quality=94, subsampling=0, optimize=True)
     return b.getvalue()
 
 
