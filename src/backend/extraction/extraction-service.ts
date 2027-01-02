@@ -973,11 +973,11 @@ export class StructuredExtractionService {
       // Official Application URL (when explicitly printed in the notification PDF)
       if (fields.official_application_url.state === 'MISSING') {
         const appUrlMatch = text.match(
-          /(?:official\s+(?:application\s+(?:url|portal|link)|website)|apply\s+online(?:\s+at)?|ऑनलाइन\s+आवेदन\s+वेबसाइट)\s*[:\-]?\s*(https?:\/\/[^\s,);]+)/iu
+          /(?:official\s+(?:application\s+(?:url|portal|link)|website)|apply\s+online(?:\s+at|\s+through)?|submit\s+(?:their\s+)?online\s+application(?:\s+at|\s+through|\s+on)?|online\s+(?:application|registration)(?:\s+(?:portal|link|website))?(?:\s+at|\s+on)?|register\s+(?:online\s+)?at|recruitment\s+portal|application\s+portal|ऑनलाइन\s+आवेदन(?:\s+वेबसाइट|\s+लिंक)?)\s*[:\-–]?\s*(https?:\/\/[^\s,);]+)/iu
         );
         if (appUrlMatch && appUrlMatch[1]) {
           fields.official_application_url = {
-            value: appUrlMatch[1].trim(),
+            value: appUrlMatch[1].trim().replace(/\.+$/, ''),
             state: 'EXTRACTED',
             confidence: 0.92,
             evidence: this.createEvidence(documentId, pNum, 'official_application_url', appUrlMatch[0], 'DIRECT_TEXT', false, ctx),

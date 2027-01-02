@@ -128,8 +128,16 @@ add_filter('the_content', function($html){
       break;
     default:
       $t=$pick(array('Total Vacancy'=>array('Total Vacancies','Total Posts','Vacancy'),'Last Date'=>array('Last Date','Last Date to Apply','Application Last Date'),'Qualification'=>'Qualification','Age Limit'=>'Age Limit'));
-      $b1=$isClosed ? array('View Archived Notice (Closed)',$i['pdf']) : array('Apply Now ↗',$i['apply']);
-      $b2=array('Official Notification PDF',$isClosed?$i['site']:$i['pdf']);
+      if ($isClosed) {
+        $b1=array('View Archived Notice (Closed)',$i['pdf']);
+        $b2=array('Official Website',$i['site']);
+      } elseif ($i['apply']) {
+        $b1=array('Apply Online ↗',$i['apply']);
+        $b2=array('Official Notification PDF',$i['pdf']);
+      } else {
+        $b1=array('Official Portal (Apply / Notice) ↗',$i['site']?:$i['pdf']);
+        $b2=array('Official Notification PDF',$i['pdf']);
+      }
   }
   if ($i['org'] && count($t) < 3) $t = array_merge(array('Organization' => $i['short']), $t);
   if ($i['advt'] && count($t) < 4) $t['Advt / Notice No.'] = $i['advt'];
