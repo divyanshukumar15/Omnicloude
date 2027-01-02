@@ -665,13 +665,11 @@ add_filter('the_content', function ($content) {
  */
 add_action('wp_head', function () {
     if (is_front_page()) {
-        $fid = get_queried_object_id();
-        if ($fid && get_post_meta($fid, 'rank_math_facebook_image', true)) {
-            return;
-        }
         $icon = get_site_icon_url(512);
         if ($icon) {
             echo '<meta property="og:image" content="' . esc_url($icon) . '" />' . "\n";
+            echo '<meta property="og:image:width" content="512" />' . "\n";
+            echo '<meta property="og:image:height" content="512" />' . "\n";
             echo '<meta name="twitter:image" content="' . esc_url($icon) . '" />' . "\n";
         }
         return;
