@@ -638,7 +638,7 @@ function ohd_info($pid){
   if($type==='answer'){ $w=$txt('Objection Window'); $end=ohd_date($w); $closed=$txt('Objection Status')!=='' || ($end && $end<$today); $st=$closed?'Objection Closed':'Objection Open'; $cls=$closed?'gray':'green'; $key=$end; $keylbl='Objection last date'; }
   elseif($type==='result'){ $st='Result Out'; $cls='blue'; }
   elseif($type==='admit'){ $st='Admit Card Out'; $cls='blue'; }
-  elseif($type==='walkin'){ $key=ohd_date($txt('Interview Date')) ?: ohd_date($title); $keylbl='Interview date'; }
+  elseif($type==='walkin'){ $key=ohd_date($txt('Interview Date')) ?: ohd_date($txt('Exam Date')) ?: ohd_date($txt('Examination Date')) ?: ohd_date($title); $keylbl='Interview date'; }
   elseif($type==='job'){ foreach(array('Last Date','Last Date to Apply','Application Last Date') as $k){ $d=ohd_date($txt($k)); if($d){$key=$d;break;} } $keylbl='Last date'; }
   $days=null;
   if(in_array($type,array('job','walkin'))){
@@ -654,7 +654,8 @@ function ohd_info($pid){
   $advt=(preg_match('#<td>Advertisement No\.</td>\s*<td>([^<]+)</td>#i',$html,$am)?trim($am[1]):'')
     ?: $txt('Advertisement Number')
     ?: get_post_meta($pid,'omnihub_advertisement_number',true);
-  if (stripos($advt, 'refer official') !== false || stripos($advt, 'not specified') !== false) $advt = '';
+  $advt = trim((string) $advt);
+  if ($advt === '' || preg_match('/^\d{1,2}$/', $advt) || preg_match('/^(?:n\/?a|nil|none|-+)$/i', $advt) || stripos($advt, 'refer official') !== false || stripos($advt, 'not specified') !== false) $advt = '';
   $pdf=$href('Official Notification PDF') ?: $href('Archived Notification PDF');
   $apply=$href('Apply Online');
   $mode=''; $mode_label='';

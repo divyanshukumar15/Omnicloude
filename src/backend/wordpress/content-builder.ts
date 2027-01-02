@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import { detectNoticeKind, extractNoticeFacts, extractOfflineApplicationDetails, buildNoticeSectionsHtml, buildOfflineDetailsSectionHtml, buildEvidenceTableHtml, buildInternalLinksHtml, buildFriendlyTitle, buildNoticeLead, buildRecruitmentLead, isWeakRecruitmentTitle, cleanOcrText, isPastDmy, shortOrgName, KIND_CATEGORY, slugifyCategory } from './notice-insights.ts';
+import { detectNoticeKind, extractNoticeFacts, extractOfflineApplicationDetails, buildNoticeSectionsHtml, buildOfflineDetailsSectionHtml, buildEvidenceTableHtml, buildInternalLinksHtml, buildFriendlyTitle, buildNoticeLead, buildRecruitmentLead, isWeakRecruitmentTitle, cleanOcrText, normalizePdfText, isValidAdvtNumber, isPastDmy, shortOrgName, KIND_CATEGORY, slugifyCategory } from './notice-insights.ts';
 import crypto from 'node:crypto';
 import type { ApplicationFeeStructure } from '../extraction/types.ts';
 import type {
@@ -425,12 +425,18 @@ export function buildWordPressJobContent(input: WordPressBuildContentInput): For
       ? (derivedOrg || srcName || rawOrg || 'Official Government Organization')
       : rawOrg;
   if (organization === organization.toUpperCase() && organization.length > 6) organization = organization.toLowerCase().replace(/\b\w/g, (c) => c.toUpperCase());
-  const recruitmentTitle = String(
-    fields.recruitment_title?.value || 'Official Recruitment Notification'
-  ).replace(/\s+/g, ' ').replace(/^\s*(?:subject|विषय)\s*[:\-–]+\s*/i, '').replace(/\s*[-–:]*\s*(?:reg\.?|regarding\.?)\s*$/i, '').replace(/[:\-–\s]+$/, '').trim();
-  const advtNumber = fields.advertisement_number?.value
-    ? String(fields.advertisement_number.value).trim()
-    : 'Refer Official Notification';
+  organization = normalizePdfText(organization) || 'Official Government Organization';
+  const recruitmentTitle = normalizePdfText(
+    String(fields.recruitment_title?.value || 'Official Recruitment Notification')
+      .replace(/\s+/g, ' ')
+      .replace(/^\s*(?:subject|विषय)\s*[:\-–]+\s*/i, '')
+      .replace(/\s*[-–:]*\s*(?:reg\.?|regarding\.?)\s*$/i, '')
+  ) || 'Official Recruitment Notification';
+  const rawAdvt = fields.advertisement_number?.value
+    ? normalizePdfText(String(fields.advertisement_number.value))
+    : '';
+  const hasValidAdvt = isValidAdvtNumber(rawAdvt);
+  const advtNumber = hasValidAdvt ? rawAdvt : 'Refer Official Notification';
   const totalVacancies =
     fields.total_vacancies?.value !== null && fields.total_vacancies?.value !== undefined
       ? String(fields.total_vacancies.value)
@@ -471,7 +477,7 @@ export function buildWordPressJobContent(input: WordPressBuildContentInput): For
   const applicationFee = formatApplicationFee(fields.application_fee?.value);
 
   const payScale = fields.salary_pay_level?.value
-    ? String(fields.salary_pay_level.value).trim()
+    ? normalizePdfText(String(fields.salary_pay_level.value)) || 'As per Government Pay Matrix'
     : 'As per Government Pay Matrix';
 
   const experience = cleanOcrText(fields.experience?.value ? String(fields.experience.value) : '') || null;
@@ -515,13 +521,19 @@ export function buildWordPressJobContent(input: WordPressBuildContentInput): For
   const documentText = String(input.documentText || '');
   const kind = detectNoticeKind({ noticeCategory: input.noticeCategory, title: recruitmentTitle, text: documentText, isNoticeDoc });
   const noticeFacts = isNoticeDoc || kind === 'WALK_IN' ? extractNoticeFacts(kind, documentText) : {};
-  const postTitle0 = buildFriendlyTitle({ organization, rawTitle: recruitmentTitle, kind, advt: fields.advertisement_number?.value ? String(fields.advertisement_number.value) : null, nextStage: (noticeFacts as { nextStage?: string }).nextStage ?? null });
-  const postTitle = kind === 'RECRUITMENT' && (isWeakRecruitmentTitle(recruitmentTitle, organization) || isWeakRecruitmentTitle(postTitle0, organization))
+  if (kind === 'WALK_IN' && !noticeFacts.interviewDate && fields.exam_date?.value && /^\d{4}-\d{2}-\d{2}$/.test(String(fields.exam_date.value).trim())) {
+    noticeFacts.interviewDate = isoToIndian(String(fields.exam_date.value).trim());
+  }
+  const postTitle0 = buildFriendlyTitle({ organization, rawTitle: recruitmentTitle, kind, advt: hasValidAdvt ? rawAdvt : null, nextStage: (noticeFacts as { nextStage?: string }).nextStage ?? null });
+  const postTitleRaw = kind === 'RECRUITMENT' && (isWeakRecruitmentTitle(recruitmentTitle, organization) || isWeakRecruitmentTitle(postTitle0, organization))
     ? `${shortOrgName(organization)} Bharti ${(/(20\d\d)/.exec(String(lastDate)) || /(20\d\d)/.exec(recruitmentTitle) || [, String(new Date().getFullYear())])[1]}${/^\d+$/.test(totalVacancies) ? `: ${totalVacancies} Pad` : ''}`
     : postTitle0;
-  const excerpt = (isNoticeDoc || kind === 'WALK_IN')
-    ? buildNoticeLead(kind, organization, noticeFacts as any)
-    : buildRecruitmentLead({ organization, vacancies: totalVacancies, lastDate });
+  const postTitle = normalizePdfText(postTitleRaw) || 'Official Government Update';
+  const excerpt = normalizePdfText(
+    (isNoticeDoc || kind === 'WALK_IN')
+      ? buildNoticeLead(kind, organization, noticeFacts as any)
+      : buildRecruitmentLead({ organization, vacancies: totalVacancies, lastDate })
+  );
 
   // Category-wise vacancy breakdown rows if present
   const categoryBreakdown = fields.category_wise_vacancies?.value;
@@ -582,7 +594,7 @@ export function buildWordPressJobContent(input: WordPressBuildContentInput): For
       officialSite: noticeSite,
       notificationUrl: safeHttpUrl(officialNotificationUrl),
       totalVacancies: hasOverviewVac ? totalVacancies : null,
-      advtNumber: fields.advertisement_number?.value ? advtNumber : null,
+      advtNumber: hasValidAdvt ? advtNumber : null,
       payScale: fields.salary_pay_level?.value ? payScale : null,
     });
     // The notice/walk-in key-details table replaces the generic overview table to avoid repetition.
@@ -781,7 +793,7 @@ export function buildWordPressJobContent(input: WordPressBuildContentInput): For
     ...buildEvidenceTableHtml(
       [
         ev('Organization', 'organization', organization),
-        ev('Advertisement No.', 'advertisement_number', fields.advertisement_number?.value ? advtNumber : null),
+        ev('Advertisement No.', 'advertisement_number', hasValidAdvt ? advtNumber : null),
         ev('Total Vacancies', 'total_vacancies', hasVac ? totalVacancies : null),
         ev('Apply Start', 'application_start_date', fields.application_start_date?.value ? startDate : null),
         ev('Last Date', 'application_last_date', hasLast ? lastDate : null),

@@ -396,6 +396,36 @@ export class GateRules {
       failures.push('APPLICATION_LAST_DATE_EXPIRED' as CriticalFailureCode);
       reasons.push(`EXPIRED: application last date ${lastDate} is before ${todayIst}`);
     }
+    if (looksLikeWalkIn && freshnessEnabled) {
+      const walkInMonths: Record<string, string> = {
+        jan: '01', feb: '02', mar: '03', apr: '04', may: '05', jun: '06',
+        jul: '07', aug: '08', sep: '09', oct: '10', nov: '11', dec: '12',
+      };
+      const walkInDates: string[] = [];
+      const examDateVal = String((f as any).exam_date?.value || '').trim();
+      if (/^\d{4}-\d{2}-\d{2}$/.test(examDateVal)) {
+        walkInDates.push(examDateVal);
+      }
+      const walkInText = (ctx.pages || []).map((pg) => pg.extractedText || '').join(' ').replace(/\s+/g, ' ');
+      const kwRe = /date\s+of\s+(?:walk[\s-]*in|interview)|(?:interview|walk[\s-]*in)[^.;]{0,60}?(?:has\s+been\s+|is\s+|will\s+be\s+)?(?:fixed|scheduled|held|conducted)\s+on|walk[\s-]*in[\s-]*interview\s+on/gi;
+      const dRe = /(\d{1,2})(?:st|nd|rd|th)?[.\-\/ ](\d{1,2}|jan\w*|feb\w*|mar\w*|apr\w*|may|jun\w*|jul\w*|aug\w*|sep\w*|oct\w*|nov\w*|dec\w*)[.\-\/, ]+(20\d\d)/gi;
+      for (const m of walkInText.matchAll(kwRe)) {
+        const win = walkInText.slice(m.index ?? 0, (m.index ?? 0) + 160);
+        for (const dm of win.matchAll(dRe)) {
+          const dd = dm[1].padStart(2, '0');
+          const mm = /^\d+$/.test(dm[2]) ? dm[2].padStart(2, '0') : walkInMonths[dm[2].slice(0, 3).toLowerCase()];
+          if (!mm || Number(dd) < 1 || Number(dd) > 31 || Number(mm) < 1 || Number(mm) > 12) continue;
+          walkInDates.push(`${dm[3]}-${mm}-${dd}`);
+        }
+      }
+      if (walkInDates.length > 0) {
+        const latestWalkIn = walkInDates.sort()[walkInDates.length - 1];
+        if (latestWalkIn < todayIst) {
+          failures.push('APPLICATION_LAST_DATE_EXPIRED' as CriticalFailureCode);
+          reasons.push(`EXPIRED_WALKIN: walk-in interview date ${latestWalkIn} is before ${todayIst}`);
+        }
+      }
+    }
     if (looksLikeNotice && freshnessEnabled) {
       const yr = Number(todayIst.slice(0, 4));
       const blob = `${titleText} ${String((f as any).advertisement_number?.value || '')}`;

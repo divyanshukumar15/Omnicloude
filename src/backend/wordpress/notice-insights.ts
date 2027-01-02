@@ -56,16 +56,46 @@ export function detectNoticeKind(params: {
   return pick(head) || (/recruitment|vacanc|applications?\s+(?:are\s+)?invited|bharti|भर्ती/.test(head) ? 'RECRUITMENT' : 'NOTICE');
 }
 
-/** Drops OCR noise: lines with too few letters, stray symbols, repeated punctuation. */
-export function cleanOcrText(raw: string | null | undefined): string {
+/** Replaces PDF font-encoding ligatures (e.g. Ɵ -> ti, ﬁ -> fi) and drops replacement chars while preserving HTML/newlines. */
+export function normalizePdfLigatures(raw: string | null | undefined): string {
   if (!raw) return '';
-  const s = String(raw)
+  return String(raw)
     .replace(/[\u019f\u0275]/gi, 'ti')
     .replace(/\ufb01/g, 'fi')
     .replace(/\ufb02/g, 'fl')
     .replace(/\ufb00/g, 'ff')
     .replace(/\ufb03/g, 'ffi')
     .replace(/\ufb04/g, 'ffl')
+    .replace(/\uFFFD/g, '');
+}
+
+/** Normalizes PDF-extracted titles/labels without dropping short valid strings. */
+export function normalizePdfText(raw: string | null | undefined): string {
+  if (!raw) return '';
+  return normalizePdfLigatures(raw)
+    .replace(/\bwalk\s*-\s*in\s*:\s*interview\b/gi, 'Walk-in Interview')
+    .replace(/\bwalk\s*-\s*in\b/gi, 'Walk-in')
+    .replace(/\s+/g, ' ')
+    .replace(/[:\-–\s]+$/, '')
+    .trim();
+}
+
+/** Returns false for placeholders, OCR garbage, or bare 1-2 digit numbers (e.g. "2") mistakenly parsed as Advt No. */
+export function isValidAdvtNumber(raw: string | null | undefined): boolean {
+  const s = normalizePdfText(raw);
+  if (!s || s.length < 2) return false;
+  if (/^(?:not specified|refer official|n\/?a|nil|none|null|undefined|-+)$/i.test(s)) return false;
+  if (/refer official|not specified/i.test(s)) return false;
+  // Bare 1-2 digit integers without separators or letters are never real advertisement numbers.
+  if (/^\d{1,2}$/.test(s)) return false;
+  if (!/[A-Za-z0-9]/.test(s)) return false;
+  return true;
+}
+
+/** Drops OCR noise: lines with too few letters, stray symbols, repeated punctuation. */
+export function cleanOcrText(raw: string | null | undefined): string {
+  if (!raw) return '';
+  const s = normalizePdfLigatures(raw)
     .replace(/[|~^_`{}\[\]<>\\]+/g, ' ')
     .replace(/([.,;:\-])\1{2,}/g, '$1')
     .replace(/\s+/g, ' ')
@@ -248,7 +278,7 @@ export function extractNoticeFacts(kind: NoticeKind, rawText: string): NoticeFac
 
   if (kind === 'WALK_IN') {
     // Only dates AFTER the walk-in/interview keyword (the letterhead "Date:" is the notice date).
-    for (const m of text.matchAll(/date\s+of\s+(?:walk[\s-]*in|interview)|interview\s+(?:will\s+be\s+)?(?:held|conducted)\s+on|walk[\s-]*in[\s-]*interview\s+on/gi)) {
+    for (const m of text.matchAll(/date\s+of\s+(?:walk[\s-]*in|interview)|(?:interview|walk[\s-]*in)[^.;]{0,60}?(?:has\s+been\s+|is\s+|will\s+be\s+)?(?:fixed|scheduled|held|conducted)\s+on|walk[\s-]*in[\s-]*interview\s+on/gi)) {
       const ds = datesIn(text.slice(m.index ?? 0, (m.index ?? 0) + 160));
       if (ds.length) { f.interviewDate = ds[0]; break; }
     }

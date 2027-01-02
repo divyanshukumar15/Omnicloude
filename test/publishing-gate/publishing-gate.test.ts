@@ -720,4 +720,54 @@ describe('Phase 6 - Production-Grade Publishing Gate', () => {
     assert.equal(corrResult.allowed, true, `CORRIGENDUM with vacancies should pass light gate: ${corrResult.reasons.join('; ')}`);
     assert.ok(corrResult.warnings.includes('LIGHT_GATE_NOTICE_DOCUMENT'));
   });
+
+  // 12. EXPIRED WALK-IN INTERVIEW BLOCKED BY FRESHNESS GATE
+  it('[PASS] should block expired walk-in interviews even when application_last_date is NOT_APPLICABLE', async () => {
+    const prevFresh = process.env.GATE_FRESHNESS;
+    const prevRef = process.env.GATE_REFERENCE_DATE;
+    process.env.GATE_FRESHNESS = 'on';
+    process.env.GATE_REFERENCE_DATE = '2027-01-02';
+    try {
+      const docId = 'doc-gate-ssc-cgl-2026';
+      const mkEv = (field_name: string, evidence_text: string) => ({
+        document_id: docId,
+        page_number: 1,
+        field_name,
+        evidence_text,
+        extraction_method: 'DIRECT_TEXT' as const,
+        verified_in_document: true,
+      });
+      const wiTitle = 'IGIMS Patna Walk-in Interview for Senior Resident (Surgical Gastroenterology)';
+      const wiPage = `IGIMS Patna\n${wiTitle}\nThe interview has been fixed on 31.12.2026 at 2:00 PM.\nhttps://www.igims.org/notice.pdf`;
+
+      const wiFields = createValidCompleteFields(docId, wiPage);
+      wiFields.recruitment_title.value = wiTitle;
+      wiFields.recruitment_title.evidence = mkEv('recruitment_title', wiTitle);
+      wiFields.organization.value = 'IGIMS Patna';
+      wiFields.organization.evidence = mkEv('organization', 'IGIMS Patna');
+      wiFields.official_notification_url.value = 'https://www.igims.org/notice.pdf';
+      wiFields.official_notification_url.evidence = mkEv('official_notification_url', 'https://www.igims.org/notice.pdf');
+      wiFields.official_application_url = { value: null, state: 'MISSING', confidence: 0, evidence: null };
+      wiFields.exam_date = { value: '2026-12-31', state: 'EXTRACTED', confidence: 0.9, evidence: mkEv('exam_date', '31.12.2026') };
+      for (const k of ['advertisement_number', 'application_start_date', 'application_last_date', 'selection_process', 'age_min', 'age_max'] as const) {
+        wiFields[k] = { value: null, state: 'MISSING', confidence: 0, evidence: null };
+      }
+
+      const result = await PublishingGate.evaluate({
+        recruitmentId: 'rec-gate-expired-walkin',
+        sourceId: 'IN-BIHAR-IGIMS',
+        documentId: docId,
+        fields: wiFields,
+        pages: [{ pageNumber: 1, extractedText: wiPage }],
+      });
+      assert.equal(result.allowed, false);
+      assert.ok(result.critical_failures.includes('APPLICATION_LAST_DATE_EXPIRED'));
+      assert.ok(result.reasons.some((r) => r.includes('EXPIRED_WALKIN')));
+    } finally {
+      if (prevFresh === undefined) delete process.env.GATE_FRESHNESS;
+      else process.env.GATE_FRESHNESS = prevFresh;
+      if (prevRef === undefined) delete process.env.GATE_REFERENCE_DATE;
+      else process.env.GATE_REFERENCE_DATE = prevRef;
+    }
+  });
 });
