@@ -3,10 +3,11 @@
  * Plugin Name: OmniHub Brand & UX Polish
  * Description: Companion mu-plugin for OmniHub Daily v6 (Bharat Command): unified flagship design tokens,
  *              HTTPS security headers (HSTS, nosniff, Referrer-Policy), HTTPS author URL guard,
- *              header logo guard, clean archive & post polish, interactive 2-column Age Calculator
- *              shortcode with DD/MM/YYYY readout, Rank Math breadcrumbs, favicon.ico 301 fallback,
- *              and Kadence-compatible empty-category guidance.
- * Version:     1.5.0
+ *              header logo guard, clean archive & post polish, interactive 2-column Age Calculator,
+ *              zero-upload Photo & Signature KB Resizer, zero-login Saved Jobs & Deadline Tracker,
+ *              interactive offline document checklist, Rank Math breadcrumbs, JobPosting JSON-LD,
+ *              favicon.ico 301 fallback, and Kadence-compatible empty-category guidance.
+ * Version:     1.6.0
  * License:     Apache-2.0
  *
  * Install as a must-use plugin: copy to wp-content/mu-plugins/omnihub-brand-ux.php.
@@ -107,12 +108,15 @@ add_action('wp_head', function () {
     object-fit: contain;
     vertical-align: middle;
 }
-/* Remove empty Kadence banner & outer white box on Age Calculator (#1936) */
+/* Remove empty Kadence banner & outer white box on OmniHub Tool Pages (Age Calc, Photo Resizer, Saved Jobs) */
 .page-id-1936 .entry-hero,
-.page-id-1936 .entry-header {
+.page-id-1936 .entry-header,
+body.ohd-tool-page .entry-hero,
+body.ohd-tool-page .entry-header {
     display: none !important;
 }
-.page-id-1936 .content-area {
+.page-id-1936 .content-area,
+body.ohd-tool-page .content-area {
     margin: 18px auto 40px !important;
     background: transparent !important;
 }
@@ -120,15 +124,29 @@ add_action('wp_head', function () {
 .page-id-1936 .content-bg,
 .page-id-1936 .site-main,
 .page-id-1936 .content-wrap,
-.page-id-1936 .entry-content-wrap {
+.page-id-1936 .entry-content-wrap,
+body.ohd-tool-page .entry,
+body.ohd-tool-page .content-bg,
+body.ohd-tool-page .site-main,
+body.ohd-tool-page .content-wrap,
+body.ohd-tool-page .entry-content-wrap {
     background: transparent !important;
     box-shadow: none !important;
     border: 0 !important;
     padding: 0 !important;
 }
-.page-id-1936 .ohd-age-shell {
+.page-id-1936 .ohd-age-shell,
+body.ohd-tool-page .ohd-tool-shell {
     max-width: 1020px !important;
 }
+/* Interactive Document Checklist on Offline / Walk-In posts */
+.ohd-doc-prog{display:inline-flex;align-items:center;gap:6px;background:#EFF6FF;color:#1D4ED8;border:1px solid #BFDBFE;border-radius:999px;padding:4px 12px;font-size:12.5px;font-weight:700;margin:4px 0 10px}
+.ohd-doc-prog.done{background:#ECFDF5;color:#047857;border-color:#A7F3D0}
+.omnihub-doc-checklist{list-style:none!important;padding:0!important;margin:0 0 18px!important;display:grid;gap:8px}
+.omnihub-doc-checklist li{background:#F8FAFC;border:1px solid #E2E8F0;border-radius:10px;padding:10px 12px;line-height:1.5;transition:background .12s,border-color .12s}
+.omnihub-doc-checklist li.is-checked{background:#ECFDF5;border-color:#A7F3D0;color:#065F46}
+.omnihub-doc-checklist li label{display:flex;align-items:flex-start;gap:10px;cursor:pointer;margin:0}
+.omnihub-doc-checklist li input[type="checkbox"]{margin-top:4px;width:18px;height:18px;accent-color:#059669;flex-shrink:0;cursor:pointer}
 /* Remove lonely single-sided Previous post divider, empty entry-footer & duplicate Kadence Similar Posts */
 .single-post .post-navigation,
 .single-post nav.navigation.post-navigation,
@@ -379,6 +397,8 @@ function omnihub_render_v6_footer() {
         . $cl('bihar-jobs', 'Bihar Jobs')
         . $cl('staff-selection-commission', 'SSC Updates')
         . $pl('age-calculator', 'Age Calculator')
+        . $pl('photo-resizer', 'Photo & Sig Resizer')
+        . $pl('saved-jobs', 'Saved Jobs Tracker')
         . '</ul></div>'
         . '<div><h4>Trust &amp; Legal</h4><ul class="ohd-footer-links">'
         . $pl('about', 'About Us')
@@ -726,3 +746,308 @@ add_action('wp_head', function () {
     );
     echo '<script type="application/ld+json" id="ohd-jobposting">' . wp_json_encode($schema, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) . '</script>' . "\n";
 }, 40);
+
+/**
+ * 9. Add clean body class on OmniHub student tool pages so Kadence outer wrappers clear automatically.
+ */
+add_filter('body_class', function ($classes) {
+    if (is_page(array('photo-resizer', 'saved-jobs', 'age-calculator'))) {
+        $classes[] = 'ohd-tool-page';
+    }
+    return $classes;
+});
+
+/**
+ * 10. Zero-upload, 100% browser-side Photo & Signature Resizer / KB Compressor ([omnihub_photo_resizer]).
+ *     Directly beats ad-heavy competitor resizers — files NEVER leave the student's phone/PC.
+ */
+add_shortcode('omnihub_photo_resizer', function () {
+    ob_start();
+    ?>
+<style>
+.ohd-tool-shell{max-width:1020px;margin:0 auto;font-family:Inter,'Noto Sans','Noto Sans Devanagari',system-ui,sans-serif;color:#0F172A}
+.ohd-tool-hero{background:linear-gradient(135deg,#071936,#0C2B5E 58%,#1D4ED8);color:#fff;border-radius:18px;padding:26px 24px;margin:0 0 18px;box-shadow:0 12px 30px rgba(7,25,54,.16)}
+.ohd-tool-hero span{display:inline-block;background:rgba(5,150,105,.92);font-size:12px;font-weight:700;padding:4px 10px;border-radius:999px;margin-bottom:8px}
+.ohd-tool-hero h1{color:#fff!important;font-size:clamp(22px,4vw,30px)!important;margin:0 0 6px!important;font-weight:800}
+.ohd-tool-hero p{margin:0;color:#DBEAFE;font-size:14.5px;line-height:1.5}
+.ohd-pr-grid{display:grid;grid-template-columns:1.15fr .85fr;gap:18px;align-items:start}
+.ohd-pr-card{background:#fff;border:1px solid #E2E8F0;border-radius:16px;padding:20px;box-shadow:0 4px 18px rgba(15,23,42,.05)}
+.ohd-pr-presets{display:flex;flex-wrap:wrap;gap:7px;margin:0 0 14px}
+.ohd-pr-presets button{background:#F1F5F9;border:1.5px solid #CBD5E1;color:#071936;font-size:12px;font-weight:700;padding:7px 11px;border-radius:9px;cursor:pointer}
+.ohd-pr-presets button.on{background:#071936;border-color:#071936;color:#fff}
+.ohd-pr-drop{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;border:2px dashed #93C5FD;background:#EFF6FF;border-radius:12px;padding:22px 14px;text-align:center;cursor:pointer;margin-bottom:14px}
+.ohd-pr-drop b{color:#1E3A8A;font-size:14.5px}.ohd-pr-drop small{color:#475569;font-size:12.5px}
+.ohd-pr-fields{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-bottom:12px}
+.ohd-pr-fields label,.ohd-pr-stamp label{display:block;font-size:12px;font-weight:700;color:#071936}
+.ohd-pr-fields input,.ohd-pr-stamp input[type="text"],.ohd-pr-stamp input[type="date"]{width:100%;margin-top:4px;padding:9px 10px;border:1.5px solid #CBD5E1;border-radius:8px;font-size:14px;box-sizing:border-box}
+.ohd-pr-stamp{display:grid;grid-template-columns:1fr 1fr;gap:10px;padding:12px;background:#F8FAFC;border:1px solid #E2E8F0;border-radius:10px;margin-bottom:14px}
+.ohd-pr-btn{width:100%;background:#FF5A1F;color:#fff;border:0;border-radius:10px;padding:13px 18px;font-weight:800;font-size:15.5px;cursor:pointer;min-height:48px}
+.ohd-pr-btn:disabled{opacity:.5;cursor:not-allowed}
+.ohd-pr-prev{display:flex;align-items:center;justify-content:center;min-height:210px;background:#F8FAFC;border:1px solid #E2E8F0;border-radius:12px;padding:10px;margin-bottom:12px;overflow:hidden}
+.ohd-pr-prev img{max-width:100%;max-height:280px;border-radius:6px;box-shadow:0 4px 12px rgba(7,25,54,.12)}
+.ohd-pr-meta{font-size:13px;color:#334155;background:#ECFDF5;border:1px solid #A7F3D0;border-radius:10px;padding:10px 12px;margin-bottom:12px;line-height:1.5}
+.ohd-pr-meta.warn{background:#FFFBEB;border-color:#FCD34D;color:#92400E}
+.ohd-pr-dl{display:inline-flex;align-items:center;justify-content:center;width:100%;min-height:46px;border-radius:10px;background:#059669;color:#fff!important;font-weight:800;text-decoration:none!important;font-size:15px}
+.ohd-pr-note{font-size:12.5px;color:#64748B;margin:12px 0 0;line-height:1.5}
+@media(max-width:768px){.ohd-pr-grid{grid-template-columns:1fr}.ohd-pr-fields{grid-template-columns:repeat(2,1fr)}.ohd-pr-stamp{grid-template-columns:1fr}}
+</style>
+<div class="ohd-tool-shell">
+  <div class="ohd-tool-hero">
+    <span>&#128274; 100% Private &middot; Zero Server Upload</span>
+    <h1>Photo &amp; Signature Resizer (KB Compressor)</h1>
+    <p>SSC, BPSC, BSSC, Railway RRB aur UPSC forms ke liye exact size (KB &amp; Pixels) JPG turant banayein — aapki photo phone/PC se bahar nahi jaati.</p>
+  </div>
+  <div class="ohd-pr-grid">
+    <div class="ohd-pr-card">
+      <div class="ohd-pr-presets" id="ohd-pr-presets">
+        <button type="button" class="on" data-w="350" data-h="450" data-min="20" data-max="50" data-name="ssc-photo">SSC Photo (20–50 KB)</button>
+        <button type="button" data-w="300" data-h="120" data-min="10" data-max="20" data-name="ssc-signature">SSC Sig (10–20 KB)</button>
+        <button type="button" data-w="350" data-h="450" data-min="20" data-max="50" data-name="bpsc-photo">BPSC / BSSC Photo</button>
+        <button type="button" data-w="320" data-h="420" data-min="30" data-max="70" data-name="rrb-photo">Railway RRB (30–70 KB)</button>
+        <button type="button" data-w="550" data-h="550" data-min="20" data-max="300" data-name="upsc-photo">UPSC Photo (20–300 KB)</button>
+      </div>
+      <label class="ohd-pr-drop" for="ohd-pr-file">
+        <b>&#128247; Photo ya Signature chunein (JPG / PNG / WebP)</b>
+        <small id="ohd-pr-picked">Tap karein — phone gallery ya computer se select karein</small>
+        <input type="file" id="ohd-pr-file" accept="image/*" style="display:none">
+      </label>
+      <div class="ohd-pr-fields">
+        <label>Width (px)<input type="number" id="ohd-pr-w" value="350" min="60" max="2000"></label>
+        <label>Height (px)<input type="number" id="ohd-pr-h" value="450" min="40" max="2000"></label>
+        <label>Max Size (KB)<input type="number" id="ohd-pr-max" value="50" min="5" max="1000"></label>
+      </div>
+      <div class="ohd-pr-stamp">
+        <label>Photo par Naam (Optional)<input type="text" id="ohd-pr-name" placeholder="Jaise: RAHUL KUMAR"></label>
+        <label>Photo Date (Optional)<input type="date" id="ohd-pr-date"></label>
+      </div>
+      <button type="button" class="ohd-pr-btn" id="ohd-pr-go" disabled>Resize &amp; Compress JPG</button>
+      <p class="ohd-pr-note"><strong>Note:</strong> Hamesha official notification PDF mein di gayi exact pixel/KB limit verify karein. Aspect ratio bina cut/stretch kiye saaf white background par fit hota hai.</p>
+    </div>
+    <div class="ohd-pr-card">
+      <div class="ohd-pr-prev" id="ohd-pr-prev"><span style="color:#64748B;font-size:13.5px;text-align:center;">Yahan aapki resized JPG photo ka preview dikhega</span></div>
+      <div class="ohd-pr-meta" id="ohd-pr-meta" style="display:none"></div>
+      <a class="ohd-pr-dl" id="ohd-pr-dl" style="display:none" download="omnihub-resized.jpg">Download Ready JPG &#8595;</a>
+      <p class="ohd-pr-note">Bina ads, bina login, bina watermark. <a href="<?php echo esc_url(home_url('/age-calculator/')); ?>">Age Calculator</a> aur <a href="<?php echo esc_url(home_url('/saved-jobs/')); ?>">Saved Jobs Tracker</a> bhi free use karein.</p>
+    </div>
+  </div>
+</div>
+<script>
+(function(){
+  var fileEl=document.getElementById('ohd-pr-file'), picked=document.getElementById('ohd-pr-picked'),
+      wEl=document.getElementById('ohd-pr-w'), hEl=document.getElementById('ohd-pr-h'), maxEl=document.getElementById('ohd-pr-max'),
+      nameEl=document.getElementById('ohd-pr-name'), dateEl=document.getElementById('ohd-pr-date'),
+      go=document.getElementById('ohd-pr-go'), prev=document.getElementById('ohd-pr-prev'),
+      meta=document.getElementById('ohd-pr-meta'), dl=document.getElementById('ohd-pr-dl');
+  if(!fileEl||!go) return;
+  var img=null, origKB=0, slug='ssc-photo', lastUrl='';
+  document.querySelectorAll('#ohd-pr-presets button').forEach(function(b){
+    b.addEventListener('click',function(){
+      document.querySelectorAll('#ohd-pr-presets button').forEach(function(x){x.classList.remove('on');});
+      b.classList.add('on');
+      wEl.value=b.dataset.w; hEl.value=b.dataset.h; maxEl.value=b.dataset.max; slug=b.dataset.name;
+      if(img) render();
+    });
+  });
+  fileEl.addEventListener('change',function(){
+    var f=fileEl.files && fileEl.files[0]; if(!f) return;
+    origKB=(f.size/1024); picked.textContent=f.name+' ('+origKB.toFixed(1)+' KB)';
+    var r=new FileReader();
+    r.onload=function(e){
+      var im=new Image();
+      im.onload=function(){ img=im; go.disabled=false; render(); };
+      im.src=e.target.result;
+    };
+    r.readAsDataURL(f);
+  });
+  function fmtDate(v){ if(!v) return ''; var p=v.split('-'); return p.length===3?p[2]+'/'+p[1]+'/'+p[0]:v; }
+  function render(){
+    if(!img) return;
+    var W=Math.max(60,Math.min(2000,parseInt(wEl.value,10)||350));
+    var H=Math.max(40,Math.min(2000,parseInt(hEl.value,10)||450));
+    var maxKB=Math.max(5,Math.min(1000,parseInt(maxEl.value,10)||50));
+    var stampName=(nameEl.value||'').trim().toUpperCase();
+    var stampDate=fmtDate(dateEl.value);
+    var stripH=(stampName||stampDate)?Math.max(38,Math.round(H*0.14)):0;
+    var cv=document.createElement('canvas'); cv.width=W; cv.height=H;
+    var ctx=cv.getContext('2d');
+    ctx.fillStyle='#FFFFFF'; ctx.fillRect(0,0,W,H);
+    var availH=H-stripH;
+    var scale=Math.min(W/img.naturalWidth,availH/img.naturalHeight);
+    var dw=img.naturalWidth*scale, dh=img.naturalHeight*scale;
+    ctx.drawImage(img,(W-dw)/2,(availH-dh)/2,dw,dh);
+    if(stripH){
+      ctx.fillStyle='#FFFFFF'; ctx.fillRect(0,H-stripH,W,stripH);
+      ctx.strokeStyle='#CBD5E1'; ctx.beginPath(); ctx.moveTo(0,H-stripH); ctx.lineTo(W,H-stripH); ctx.stroke();
+      ctx.fillStyle='#0F172A'; ctx.textAlign='center';
+      var f1=Math.max(11,Math.round(stripH*0.30));
+      if(stampName&&stampDate){
+        ctx.font='700 '+f1+'px Arial,sans-serif'; ctx.fillText(stampName,W/2,H-stripH*0.52);
+        ctx.font='600 '+Math.max(10,Math.round(f1*0.86))+'px Arial,sans-serif'; ctx.fillText('DOP: '+stampDate,W/2,H-stripH*0.16);
+      } else {
+        ctx.font='700 '+Math.max(12,Math.round(stripH*0.38))+'px Arial,sans-serif';
+        ctx.fillText(stampName||('DOP: '+stampDate),W/2,H-stripH*0.34);
+      }
+    }
+    var targetBytes=maxKB*1024;
+    var lo=0.25, hi=0.95, best=null;
+    for(var i=0;i<9;i++){
+      var q=(lo+hi)/2;
+      var data=cv.toDataURL('image/jpeg',q);
+      var bytes=Math.round((data.length-23)*0.75);
+      if(bytes<=targetBytes){ best={data:data,bytes:bytes,q:q}; lo=q; } else { hi=q; }
+    }
+    if(!best){ var data=cv.toDataURL('image/jpeg',0.22); best={data:data,bytes:Math.round((data.length-23)*0.75),q:0.22}; }
+    var outKB=best.bytes/1024;
+    prev.innerHTML='<img alt="Resized preview" src="'+best.data+'">';
+    meta.style.display='block';
+    var ok=outKB<=maxKB;
+    meta.className='ohd-pr-meta'+(ok?'':' warn');
+    meta.innerHTML=(ok?'<strong>&#10003; Ready to Upload!</strong>':'<strong>&#9888; Slightly over target:</strong>')
+      +' Output: <b>'+outKB.toFixed(1)+' KB</b> (Original: '+origKB.toFixed(1)+' KB) &middot; <b>'+W+'&times;'+H+' px</b> &middot; Quality '+Math.round(best.q*100)+'%';
+    dl.href=best.data;
+    dl.download=slug+'-'+W+'x'+H+'-'+Math.round(outKB)+'kb.jpg';
+    dl.style.display='inline-flex';
+  }
+  go.addEventListener('click',render);
+  nameEl.addEventListener('input',function(){ if(img) render(); });
+  dateEl.addEventListener('change',function(){ if(img) render(); });
+})();
+</script>
+    <?php
+    return ob_get_clean();
+});
+
+/**
+ * 11. Zero-login Saved Jobs & Deadline Tracker ([omnihub_saved_jobs]).
+ *     Reads bookmarks saved in localStorage ('ohd_saved_jobs_v1') from any post's Save button.
+ */
+add_shortcode('omnihub_saved_jobs', function () {
+    ob_start();
+    ?>
+<style>
+.ohd-sv-list{display:grid;gap:12px;margin-top:16px}
+.ohd-sv-item{background:#fff;border:1px solid #E2E8F0;border-left:4px solid #059669;border-radius:14px;padding:16px;display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:12px;box-shadow:0 4px 14px rgba(7,25,54,.04)}
+.ohd-sv-item.off{border-left-color:#D97706}
+.ohd-sv-info{flex:1;min-width:220px}
+.ohd-sv-info a{font-weight:800;font-size:15.5px;color:#071936;text-decoration:none;line-height:1.35}
+.ohd-sv-info a:hover{color:#1D4ED8}
+.ohd-sv-meta{font-size:12.5px;color:#475569;margin-top:5px;display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.ohd-sv-pill{background:#EFF6FF;color:#1D4ED8;border:1px solid #BFDBFE;font-size:11px;font-weight:700;padding:2px 8px;border-radius:999px}
+.ohd-sv-acts{display:flex;flex-wrap:wrap;gap:8px}
+.ohd-sv-acts a,.ohd-sv-acts button{padding:8px 13px;border-radius:8px;font-size:13px;font-weight:700;text-decoration:none!important;cursor:pointer;border:1px solid #CBD5E1;background:#fff;color:#071936}
+.ohd-sv-acts .open{background:#059669;border-color:#059669;color:#fff!important}
+.ohd-sv-acts .del{color:#DC2626;border-color:#FCA5A5;background:#FEF2F2}
+.ohd-sv-empty{background:#fff;border:1px dashed #CBD5E1;border-radius:14px;padding:28px 20px;text-align:center;color:#475569}
+</style>
+<div class="ohd-tool-shell">
+  <div class="ohd-tool-hero">
+    <span>&#128278; Zero Login &middot; Saved on Your Device</span>
+    <h1>Saved Jobs &amp; Deadline Tracker</h1>
+    <p>Kisi bhi job, walk-in, result ya answer key post par <strong>Save</strong> button dabayein — yahan saare deadlines ek saaf list mein milenge.</p>
+  </div>
+  <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;">
+    <strong id="ohd-sv-count" style="color:#071936;font-size:15px;">0 Saved Items</strong>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;">
+      <a href="<?php echo esc_url(home_url('/')); ?>" style="padding:8px 14px;border-radius:8px;background:#071936;color:#fff!important;text-decoration:none!important;font-weight:700;font-size:13px;">+ Explore Jobs</a>
+      <button type="button" id="ohd-sv-clear" style="padding:8px 14px;border-radius:8px;background:#fff;color:#DC2626;border:1px solid #FCA5A5;font-weight:700;font-size:13px;cursor:pointer;">Clear All</button>
+    </div>
+  </div>
+  <div id="ohd-sv-root" class="ohd-sv-list"></div>
+</div>
+<script>
+(function(){
+  var KEY='ohd_saved_jobs_v1', root=document.getElementById('ohd-sv-root'), cnt=document.getElementById('ohd-sv-count'), clr=document.getElementById('ohd-sv-clear');
+  if(!root) return;
+  function load(){ try{ return JSON.parse(localStorage.getItem(KEY)||'[]')||[]; }catch(e){ return []; } }
+  function save(arr){ try{ localStorage.setItem(KEY,JSON.stringify(arr)); }catch(e){} }
+  function esc(s){ return String(s||'').replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];}); }
+  function draw(){
+    var items=load();
+    cnt.textContent=items.length+' Saved Item'+(items.length===1?'':'s');
+    clr.style.display=items.length?'inline-block':'none';
+    if(!items.length){
+      root.innerHTML='<div class="ohd-sv-empty"><b>Abhi koi job save nahi hai</b><p style="margin:6px 0 12px;">Kisi bhi recruitment, walk-in, result ya answer key post par <strong>&#9734; Save Job</strong> click karein taaki baad mein yahan turant mil jaaye.</p><a href="<?php echo esc_url(home_url('/')); ?>" style="display:inline-block;padding:10px 18px;border-radius:10px;background:#FF5A1F;color:#fff!important;font-weight:800;text-decoration:none!important;">Latest Jobs Dekhein &rarr;</a></div>';
+      return;
+    }
+    root.innerHTML=items.map(function(it){
+      var isOff=/offline|walk/i.test(it.mode||'');
+      return '<div class="ohd-sv-item'+(isOff?' off':'')+'">'
+        +'<div class="ohd-sv-info"><a href="'+esc(it.url)+'">'+esc(it.title)+'</a>'
+        +'<div class="ohd-sv-meta">'
+        +(it.status?'<span class="ohd-sv-pill">'+esc(it.status)+'</span>':'')
+        +(it.mode?'<span>'+esc(it.mode)+'</span>':'')
+        +(it.deadline?'<span><b>Date:</b> '+esc(it.deadline)+'</span>':'')
+        +'</div></div>'
+        +'<div class="ohd-sv-acts">'
+        +'<a class="open" href="'+esc(it.url)+'">Open Post</a>'
+        +(it.pdf?'<a href="'+esc(it.pdf)+'" target="_blank" rel="noopener noreferrer">PDF &#8599;</a>':'')
+        +'<button type="button" class="del" data-id="'+esc(it.id)+'">Remove</button>'
+        +'</div></div>';
+    }).join('');
+    root.querySelectorAll('.del').forEach(function(b){
+      b.addEventListener('click',function(){
+        var id=b.getAttribute('data-id');
+        save(load().filter(function(x){ return String(x.id)!==String(id); }));
+        draw();
+      });
+    });
+  }
+  clr.addEventListener('click',function(){ if(confirm('Saari saved jobs hata dein?')){ save([]); draw(); } });
+  draw();
+})();
+</script>
+    <?php
+    return ob_get_clean();
+});
+
+/**
+ * 12. Interactive Offline / Walk-In Document Checklist persisted per post in localStorage.
+ */
+add_action('wp_footer', function () {
+    if (!is_singular('post')) return;
+    $pid = (int) get_queried_object_id();
+    ?>
+<script>
+(function(){
+  var ul = document.querySelector('.omnihub-doc-checklist');
+  if (!ul) return;
+  var key = 'ohd_docs_<?php echo $pid; ?>';
+  var saved = {};
+  try { saved = JSON.parse(localStorage.getItem(key) || '{}') || {}; } catch(e) {}
+  var items = Array.prototype.slice.call(ul.querySelectorAll('li'));
+  if (!items.length) return;
+  var badge = document.createElement('div');
+  badge.className = 'ohd-doc-prog';
+  ul.parentNode.insertBefore(badge, ul);
+  function updateBadge(){
+    var done = 0;
+    items.forEach(function(li, idx){
+      var ok = !!saved[idx];
+      li.classList.toggle('is-checked', ok);
+      if (ok) done++;
+    });
+    badge.classList.toggle('done', done === items.length);
+    badge.textContent = (done === items.length ? '✓ Sab documents ready: ' : '☐ Checklist progress: ') + done + ' / ' + items.length + ' ready (saved automatically)';
+  }
+  items.forEach(function(li, idx){
+    var lbl = document.createElement('label');
+    var cb = document.createElement('input');
+    cb.type = 'checkbox';
+    cb.checked = !!saved[idx];
+    cb.addEventListener('change', function(){
+      saved[idx] = cb.checked ? 1 : 0;
+      try { localStorage.setItem(key, JSON.stringify(saved)); } catch(e) {}
+      updateBadge();
+    });
+    var span = document.createElement('span');
+    span.innerHTML = li.innerHTML;
+    li.innerHTML = '';
+    lbl.appendChild(cb);
+    lbl.appendChild(span);
+    li.appendChild(lbl);
+  });
+  updateBadge();
+})();
+</script>
+    <?php
+}, 95);
