@@ -18,8 +18,8 @@ for id in $(docker images omnihub --format '{{.ID}}' | sort -u); do
     docker rmi "$id" 2>/dev/null && echo "removed $id" || echo "kept $id (in use)"
   fi
 done
-# build cache older than 3 days
-docker builder prune -f --filter until=72h || true
+# build cache (safe: never touches running container, omnihub:latest/prev images, volumes, or env)
+docker builder prune -af || true
 # system logs and apt cache
 journalctl --vacuum-size=200M 2>/dev/null || true
 apt-get clean 2>/dev/null || true
