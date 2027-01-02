@@ -30,6 +30,7 @@ interface CliOptions {
   limit?: number;
   rewindTo?: RequeueGateStuckOptions['rewindTo'];
   maxAttempts?: number;
+  sinceDays?: number;
   includeExhaustedPending: boolean;
   json: boolean;
   invalidReason?: string;
@@ -50,6 +51,10 @@ export function parseRequeueCliArgs(argv: string[]): CliOptions {
       const n = Number(arg.slice('--max-attempts='.length));
       if (!Number.isInteger(n) || n < 1) return { ...opts, invalidReason: `Invalid --max-attempts: ${arg}` };
       opts.maxAttempts = n;
+    } else if (arg.startsWith('--since-days=')) {
+      const n = Number(arg.slice('--since-days='.length));
+      if (!Number.isInteger(n) || n < 1) return { ...opts, invalidReason: `Invalid --since-days: ${arg}` };
+      opts.sinceDays = n;
     } else if (arg.startsWith('--rewind=')) {
       const value = arg.slice('--rewind='.length);
       if (value !== 'TEXT_EXTRACTION' && value !== 'STRUCTURED_EXTRACTION') {
@@ -68,6 +73,7 @@ const USAGE = `Requeue gate-stuck notices for re-parsing.
   --dry-run            report only (default)
   --apply              requeue for real
   --limit=N            max jobs per run (default 500)
+  --since-days=N       only jobs updated in the last N days (skip old archives)
   --rewind=STAGE       TEXT_EXTRACTION (default) | STRUCTURED_EXTRACTION
   --max-attempts=N     fresh retry budget (default 3)
   --include-exhausted  also PENDING jobs whose retry budget is spent
@@ -87,12 +93,16 @@ async function main(): Promise<number> {
 
   initDatabase();
   try {
+    const sinceUpdatedAt = opts.sinceDays
+      ? new Date(Date.now() - opts.sinceDays * 86400_000).toISOString()
+      : undefined;
     const report = requeueGateStuckJobs(getJobService(), getAuditService(), {
       dryRun: !opts.apply,
       limit: opts.limit,
       rewindTo: opts.rewindTo,
       maxAttempts: opts.maxAttempts,
       includeExhaustedPending: opts.includeExhaustedPending,
+      sinceUpdatedAt,
       actor: 'GATE_REQUEUE_CLI',
     });
 
