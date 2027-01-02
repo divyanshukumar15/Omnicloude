@@ -480,9 +480,16 @@ add_shortcode('omnihub_related_jobs', function ($atts) {
 /**
  * 5. Helpful empty-category fallback for standard WP & Kadence themes.
  */
-function omnihub_render_empty_category_card() {
+function omnihub_render_empty_category_card($query = null) {
     static $rendered = false;
+    global $wp_query;
     if ($rendered || !is_category()) {
+        return;
+    }
+    if ($query instanceof WP_Query && $query !== $wp_query) {
+        return;
+    }
+    if ($wp_query && (int) $wp_query->post_count > 0) {
         return;
     }
     $rendered = true;
@@ -501,8 +508,8 @@ function omnihub_render_empty_category_card() {
     }
     echo '<div class="omnihub-empty-cat"><h3>Abhi ' . esc_html($cat) . ' me naya verified update nahi hai</h3><p style="margin:0;">Sirf official PDF se verify kiye gaye notifications hi yahan publish hote hain. Tab tak niche diye active sections dekhein:</p><div class="omnihub-empty-links">' . $links . '</div></div>';
 }
-add_action('loop_no_results', 'omnihub_render_empty_category_card');
-add_action('kadence_archive_no_results', 'omnihub_render_empty_category_card');
+add_action('loop_no_results', 'omnihub_render_empty_category_card', 10, 1);
+add_action('kadence_archive_no_results', 'omnihub_render_empty_category_card', 10, 1);
 add_action('wp_footer', function () {
     if (!is_category()) return;
     global $wp_query;
