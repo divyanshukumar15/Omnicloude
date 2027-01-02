@@ -22,6 +22,7 @@ on:
           - disable-yarpp
           - fix-favicon
           - flush-cache
+          - publish-2047
 
 permissions:
   contents: read
@@ -276,6 +277,28 @@ jobs:
               echo "post_bytes=${#BODY}"
               echo "$BODY" | grep -oE 'ohd-tiles|ohd-share-bar|No related posts|© 2027|© 2026|ohd-hero-card|ohd-vcard' | sort | uniq -c || true
               echo "VERIFY_UI: DONE"
+            elif [ "$ACTION" = "publish-2047" ]; then
+              wp eval '
+                $pid = 2047;
+                $p = get_post($pid);
+                if (!$p) { fwrite(STDERR, "POST_2047_NOT_FOUND\n"); exit(1); }
+                $info = function_exists("ohd_info") ? ohd_info($pid) : [];
+                echo "BEFORE | status={$p->post_status} | title={$p->post_title} | slug={$p->post_name} | thumb=" . get_post_thumbnail_id($pid) . "\n";
+                echo "INFO | type=" . ($info["type"] ?? "?") . " | status=" . ($info["status"] ?? "?") . " | cls=" . ($info["cls"] ?? "?") . " | key=" . ($info["key"] ?? "") . " | vac=" . ($info["vac"] ?? "") . "\n";
+                if (stripos($p->post_title, "IGIMS") === false) { fwrite(STDERR, "GUARD_FAIL: title does not match IGIMS\n"); exit(1); }
+                if (!empty($info["key"]) && $info["key"] < current_time("Y-m-d")) { fwrite(STDERR, "GUARD_FAIL: date {$info["key"]} is in the past\n"); exit(1); }
+                if ($p->post_status !== "publish") {
+                  $r = wp_update_post(["ID" => $pid, "post_status" => "publish"], true);
+                  if (is_wp_error($r)) { fwrite(STDERR, "UPDATE_ERR: " . $r->get_error_message() . "\n"); exit(1); }
+                }
+                if (!get_post_meta($pid, "rank_math_description", true)) {
+                  update_post_meta($pid, "rank_math_description", "IGIMS Patna Senior Resident Walk-in Interview 2027 (2 Posts, 12 Jan 2027). Official PDF notification, reporting details aur verification link OmniHub Daily par.");
+                }
+                echo "PUBLISHED_URL=" . get_permalink($pid) . "\n";
+                echo "PUBLISH_2047: OK\n";
+              '
+              command -v wp >/dev/null && wp cache flush || true
+              command -v wp >/dev/null && wp litespeed-purge all 2>/dev/null || true
             elif [ "$ACTION" = "flush-cache" ]; then
               command -v wp >/dev/null && wp cache flush || echo "wp-cli not found"
               command -v wp >/dev/null && wp litespeed-purge all 2>/dev/null || true
