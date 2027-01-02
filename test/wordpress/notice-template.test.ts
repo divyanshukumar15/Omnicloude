@@ -106,4 +106,35 @@ test('Kruti Dev converter transliterates legacy Hindi notice text and leaves Eng
   assert.equal(eng.converted, false);
 });
 
+test('extractOfflineApplicationDetails extracts mode, address, envelope, fee DD, and grounded documents only', async () => {
+  const { extractOfflineApplicationDetails, buildOfflineDetailsSectionHtml } = await import('../../src/backend/wordpress/notice-insights.ts');
+  const samplePdf = [
+    'Candidates should send their duly filled application form by Speed Post to The Registrar, Sample Institute, Patna 800014.',
+    'The envelope should be superscribed as "Application for Junior Assistant".',
+    'Application fee by Demand Draft of Rs. 500 in favour of Director payable at Patna.',
+    'Attach self-attested copies of educational marksheets, caste certificate, two recent passport size photographs and Aadhaar ID proof.',
+  ].join(' ');
+
+  const facts = extractOfflineApplicationDetails(samplePdf);
+  assert.equal(facts.submissionMode, 'Speed Post');
+  assert.match(facts.submissionAddress || '', /Sample Institute.*800014/);
+  assert.match(facts.envelopeSubject || '', /Application for Junior Assistant/);
+  assert.match(facts.offlineFeeMode || '', /Demand Draft.*Patna/i);
+  assert.ok(facts.requiredDocuments && facts.requiredDocuments.length >= 4);
+  // Must NOT invent unmentioned documents like Medical Council registration or NOC
+  assert.ok(!facts.requiredDocuments.some((d) => /Council Registration|NOC/i.test(d)));
+
+  const html = buildOfflineDetailsSectionHtml({
+    facts,
+    kind: 'RECRUITMENT',
+    notificationUrl: 'https://example.gov.in/notice.pdf',
+    includeSteps: true,
+  }).join('\n');
+  assert.match(html, /Offline Form Guide/);
+  assert.match(html, /Zaroori Documents Checklist/);
+  assert.match(html, /Form Fill aur Submit karne ka Aasaan Tareeka/);
+  assert.match(html, /Sample Institute, Patna 800014/);
+});
+
+
 

@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import { detectNoticeKind, extractNoticeFacts, buildNoticeSectionsHtml, buildEvidenceTableHtml, buildInternalLinksHtml, buildFriendlyTitle, buildNoticeLead, buildRecruitmentLead, isWeakRecruitmentTitle, cleanOcrText, isPastDmy, shortOrgName, KIND_CATEGORY, slugifyCategory } from './notice-insights.ts';
+import { detectNoticeKind, extractNoticeFacts, extractOfflineApplicationDetails, buildNoticeSectionsHtml, buildOfflineDetailsSectionHtml, buildEvidenceTableHtml, buildInternalLinksHtml, buildFriendlyTitle, buildNoticeLead, buildRecruitmentLead, isWeakRecruitmentTitle, cleanOcrText, isPastDmy, shortOrgName, KIND_CATEGORY, slugifyCategory } from './notice-insights.ts';
 import crypto from 'node:crypto';
 import type { ApplicationFeeStructure } from '../extraction/types.ts';
 import type {
@@ -563,6 +563,14 @@ export function buildWordPressJobContent(input: WordPressBuildContentInput): For
     `  </table>`,
   ];
 
+  const isOfflineRecruitment =
+    kind === 'RECRUITMENT' &&
+    !String(fields.official_application_url?.value || '').trim() &&
+    /\b(offline|speed\s+post|registered\s+post|by\s+hand|by\s+post|prescribed\s+(?:format|proforma))\b|डाक\s+द्वारा|ऑफलाइन/iu.test(documentText);
+  const offlineFacts = (kind === 'WALK_IN' || isOfflineRecruitment)
+    ? { ...extractOfflineApplicationDetails(documentText), ...(noticeFacts as object) }
+    : {};
+
   if (isNoticeDoc || kind === 'WALK_IN') {
     const noticeSite = resolveOfficialPortalUrl(input.sourceId, officialNotificationUrl, canonicalSourceUrl);
     const hasOverviewVac = fields.total_vacancies?.value !== null && fields.total_vacancies?.value !== undefined;
@@ -582,6 +590,16 @@ export function buildWordPressJobContent(input: WordPressBuildContentInput): For
     const end = htmlSections.findIndex((l, i) => i > start && l.includes('</table>'));
     if (start >= 0 && end > start) htmlSections.splice(start, end - start + 1);
     htmlSections.push(...noticeHtml);
+  }
+  if (kind === 'WALK_IN' || isOfflineRecruitment) {
+    htmlSections.push(
+      ...buildOfflineDetailsSectionHtml({
+        facts: offlineFacts,
+        kind,
+        notificationUrl: safeHttpUrl(officialNotificationUrl),
+        includeSteps: isOfflineRecruitment,
+      })
+    );
   }
 
   if (categoryBreakdownRowsHtml) {
@@ -698,7 +716,7 @@ export function buildWordPressJobContent(input: WordPressBuildContentInput): For
   const hasQual = qualOk;
   const hasAge = !!(ageMin || ageMax);
   const cleanTitle = recruitmentTitle.replace(/^\s*(?:subject|विषय)\s*[:\-–]+\s*[:\-–]*\s*/i, '');
-  if (!isNoticeDoc && kind !== 'WALK_IN' && !jobPosting.applicationsClosed) {
+  if (!isNoticeDoc && kind !== 'WALK_IN' && !isOfflineRecruitment && !jobPosting.applicationsClosed) {
     const steps: string[] = [
       `Official website ${officialSite ? `<a href="${escapeHtml(officialSite)}" target="_blank" rel="noopener">${escapeHtml(officialSite.replace(/^https?:\/\//, ''))}</a>` : ''} par jaayein.`,
       `Official notification PDF dhyan se padhein aur eligibility check karein.`,
