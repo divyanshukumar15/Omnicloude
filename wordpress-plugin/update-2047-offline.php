@@ -53,7 +53,7 @@ $content = <<<HTML
 <h2>Walk-In Venue, Fee &amp; Documents Guide (PDF se)</h2>
 <table class="omnihub-overview-table"><tbody>
 <tr><th>Submission Mode</th><td>Walk-In Interview (Offline — form aur documents saath le jaayein)</td></tr>
-<tr><th>Kahan Jaana Hai (Venue)</th><td><strong>Chamber of HOD, Gynecological Oncology, State Cancer Institute, IGIMS, Sheikhpura, Patna-800014 (Bihar)</strong></td></tr>
+<tr><th>Venue</th><td><strong>Chamber of HOD, Gynecological Oncology, State Cancer Institute, IGIMS, Sheikhpura, Patna-800014 (Bihar)</strong></td></tr>
 <tr><th>Reporting Time</th><td><strong>12/01/2027, subah 10:00 AM tak</strong></td></tr>
 <tr><th>Application Fee / DD</th><td>Non-refundable <strong>Demand Draft (DD)</strong> in favour of <strong>&ldquo;Director, IGIMS, Patna&rdquo;</strong> — UR/EWS/BC: <strong>&#8377;1,000/-</strong> | SC/ST/EBC: <strong>&#8377;250/-</strong></td></tr>
 </tbody></table>
@@ -133,7 +133,7 @@ $content = <<<HTML
 
 <h2>Official Links</h2>
 <table class="omnihub-links-table"><tbody>
-<tr><th>Official Notification + Form (PDF)</th><td><a href="{$pdf}" target="_blank" rel="noopener noreferrer">Download PDF &amp; Proforma (Page 4)</a></td></tr>
+<tr><th>Official Notification PDF</th><td><a href="{$pdf}" target="_blank" rel="noopener noreferrer">Download PDF &amp; Proforma (Page 4)</a></td></tr>
 <tr><th>Official Website</th><td><a href="{$site}" target="_blank" rel="noopener noreferrer">www.igims.org</a></td></tr>
 </tbody></table>
 
