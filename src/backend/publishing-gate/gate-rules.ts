@@ -344,14 +344,16 @@ export class GateRules {
     // reason. Organization, a grounded title and the official PDF URL are still mandatory.
     const isMissing = (x: any) => !x || x.state === 'MISSING' || x.value === null || x.value === undefined || x.value === '';
     const titleText = String(f.recruitment_title?.value || '');
-    const noticeRe = /answer\s*key|admit\s*card|e-?admit|result|marks|cut-?off|schedule|advisory|notice|corrigendum|addendum|interview|document\s*verification|exam(?:ination)?\s*date|सूचना|परिणाम|उत्तर\s*कुंजी|प्रवेश\s*पत्र|परीक्षा\s*तिथि|साक्षात्कार|शुद्धि/i;
+    const noticeRe = /answer\s*key|admit\s*card|e-?admit|result|marks|cut-?off|schedule|advisory|notice|corrigendum|addendum|interview|document\s*verification|exam(?:ination)?\s*date|merit\s*list|select(?:ion)?\s*list|short\s*list|provisional\s*list|wait\s*list|counsel(?:l)?ing|empanelled|सूचना|परिणाम|उत्तर\s*कुंजी|प्रवेश\s*पत्र|परीक्षा\s*तिथि|साक्षात्कार|शुद्धि|मेधा\s*सूची|चयन\s*सूची|प्रतीक्षा\s*सूची|औपबंधिक|काउंसलिंग|अभ्यर्थियों\s*की\s*सूची/i;
+    const strongNoticeRe = /corrigendum|addendum|answer\s*key|admit\s*card|e-?admit|merit\s*list|provisional\s*list|result\b|शुद्धि\s*पत्र|उत्तर\s*कुंजी|प्रवेश\s*पत्र|मेधा\s*सूची|अंतिम\s*मेधा|औपबंधिक\s*मेधा/i;
     const looksLikeNotice =
       (process.env.GATE_NOTICE_LIGHT || 'on') !== 'off' &&
       !isMissing(f.recruitment_title) &&
-      noticeRe.test(titleText) &&
-      isMissing(f.total_vacancies) &&
-      isMissing(f.age_min) &&
-      isMissing(f.age_max);
+      (strongNoticeRe.test(titleText) ||
+        (noticeRe.test(titleText) &&
+          isMissing(f.total_vacancies) &&
+          isMissing(f.age_min) &&
+          isMissing(f.age_max)));
     if (looksLikeNotice) {
       const reason = 'Notice-type document (not a full recruitment advertisement); field not present by design';
       for (const k of ['advertisement_number', 'total_vacancies', 'application_start_date', 'application_last_date', 'educational_qualification', 'selection_process', 'age_min', 'age_max'] as const) {
@@ -403,8 +405,8 @@ export class GateRules {
         reasons.push(`STALE_NOTICE: notice refers to year ${Math.max(...years)}`);
       }
       // Notice date: latest dd.mm.yyyy / dd-mm-yyyy / dd/mm/yyyy in the PDF text or URL. Older than
-      // NOTICE_MAX_AGE_DAYS (default 7) means the news has passed, so do not publish.
-      const maxAge = Number(process.env.NOTICE_MAX_AGE_DAYS || 7);
+      // NOTICE_MAX_AGE_DAYS (default 21) means the news has passed, so do not publish.
+      const maxAge = Number(process.env.NOTICE_MAX_AGE_DAYS || 21);
       const text = `${(ctx.pages || []).map((pg) => pg.extractedText || '').join(' ')} ${String(f.official_notification_url?.value || '')}`;
       let latest = '';
       for (const m of text.matchAll(/\b(\d{1,2})[.\-\/](\d{1,2})[.\-\/](20\d\d)\b/g)) {

@@ -659,4 +659,65 @@ describe('Phase 6 - Production-Grade Publishing Gate', () => {
     assert.equal(result.success, false);
     assert.equal(result.errorCode, 'PUBLISHING_GATE_BLOCKED');
   });
+
+  // 11. MERIT LIST (HINDI) & CORRIGENDUM LIGHT GATE
+  it('[PASS] should allow Hindi provisional merit list and corrigendum notices under light gate', async () => {
+    const docId = 'doc-gate-ssc-cgl-2026';
+    const mkEv = (field_name: string, evidence_text: string) => ({
+      document_id: docId,
+      page_number: 1,
+      field_name,
+      evidence_text,
+      extraction_method: 'DIRECT_TEXT' as const,
+      verified_in_document: true,
+    });
+    const meritTitle = 'शारीरिक शिक्षा एवं स्वास्थ्य अनुदेशक की औपबंधिक मेधा सूची';
+    const meritPage = `Staff Selection Commission\n${meritTitle}\nhttps://ssc.gov.in/merit-list.pdf`;
+
+    const meritFields = createValidCompleteFields(docId, meritPage);
+    meritFields.recruitment_title.value = meritTitle;
+    meritFields.recruitment_title.evidence = mkEv('recruitment_title', meritTitle);
+    meritFields.organization.value = 'Staff Selection Commission';
+    meritFields.organization.evidence = mkEv('organization', 'Staff Selection Commission');
+    meritFields.official_notification_url.value = 'https://ssc.gov.in/merit-list.pdf';
+    meritFields.official_notification_url.evidence = mkEv('official_notification_url', 'https://ssc.gov.in/merit-list.pdf');
+    meritFields.official_application_url = { value: null, state: 'MISSING', confidence: 0, evidence: null };
+    for (const k of ['advertisement_number', 'total_vacancies', 'application_start_date', 'application_last_date', 'educational_qualification', 'selection_process', 'age_min', 'age_max'] as const) {
+      meritFields[k] = { value: null, state: 'MISSING', confidence: 0, evidence: null };
+    }
+
+    const meritResult = await PublishingGate.evaluate({
+      recruitmentId: 'rec-gate-hindi-merit-list',
+      sourceId: 'IN-CENTRAL-SSC',
+      documentId: docId,
+      fields: meritFields,
+      pages: [{ pageNumber: 1, extractedText: meritPage }],
+    });
+    assert.equal(meritResult.allowed, true, `Hindi merit list should pass light gate: ${meritResult.reasons.join('; ')}`);
+    assert.ok(meritResult.warnings.includes('LIGHT_GATE_NOTICE_DOCUMENT'));
+
+    // Strong notice (CORRIGENDUM) still passes light gate even if total_vacancies is extracted from PDF
+    const corrPage = 'Staff Selection Commission\nCORRIGENDUM\nTotal Vacancies: 12000\nhttps://ssc.gov.in/api/attachment/uploads/masterData/NoticeBoards/cgl2026.pdf';
+    const corrFields = createValidCompleteFields(docId, corrPage);
+    corrFields.recruitment_title.value = 'CORRIGENDUM';
+    corrFields.recruitment_title.evidence = mkEv('recruitment_title', 'CORRIGENDUM');
+    corrFields.total_vacancies.value = 12000;
+    corrFields.total_vacancies.evidence = mkEv('total_vacancies', 'Total Vacancies: 12000');
+    corrFields.official_notification_url.value = 'https://ssc.gov.in/api/attachment/uploads/masterData/NoticeBoards/cgl2026.pdf';
+    corrFields.official_notification_url.evidence = mkEv('official_notification_url', 'https://ssc.gov.in/api/attachment/uploads/masterData/NoticeBoards/cgl2026.pdf');
+    corrFields.official_application_url = { value: null, state: 'MISSING', confidence: 0, evidence: null };
+    for (const k of ['advertisement_number', 'application_start_date', 'application_last_date', 'educational_qualification', 'selection_process', 'age_min', 'age_max'] as const) {
+      corrFields[k] = { value: null, state: 'MISSING', confidence: 0, evidence: null };
+    }
+
+    const corrResult = await PublishingGate.evaluate({
+      recruitmentId: 'rec-gate-corrigendum-with-vac',
+      sourceId: 'IN-CENTRAL-SSC',
+      documentId: docId,
+      fields: corrFields,
+      pages: [{ pageNumber: 1, extractedText: corrPage }],
+    });
+    assert.equal(corrResult.allowed, true, `CORRIGENDUM with vacancies should pass light gate: ${corrResult.reasons.join('; ')}`);
+    assert.ok(corrResult.warnings.includes('LIGHT_GATE_NOTICE_DOCUMENT'));
+  });
 });
