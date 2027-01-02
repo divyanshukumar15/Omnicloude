@@ -130,9 +130,14 @@ describe('JobPosting schema', () => {
     assert.ok(!/<\/script><script>alert/.test(out.htmlContent));
   });
 
-  it('unknown state source gets no JobPosting', () => {
-    const d = decideJobPosting({ fields: jobFields(), sourceId: 'IN-CENTRAL-RRB', isNoticeDoc: false, now: NOW });
-    assert.equal(d.status, 'MISSING_FIELDS');
+  it('central sources get All-India JobPosting; unknown sources get none', () => {
+    const central = decideJobPosting({ fields: jobFields(), sourceId: 'IN-CENTRAL-SSC', isNoticeDoc: false, now: NOW });
+    assert.equal(central.status, 'ELIGIBLE');
+    assert.equal((central.jsonLd as any).jobLocation.address.addressRegion, 'India');
+    assert.equal((central.jsonLd as any).jobLocation.address.addressCountry, 'IN');
+
+    const unknown = decideJobPosting({ fields: jobFields(), sourceId: 'CUSTOM-PORTAL-XYZ', isNoticeDoc: false, now: NOW });
+    assert.equal(unknown.status, 'MISSING_FIELDS');
   });
 });
 
