@@ -574,13 +574,13 @@ export function buildWordPressJobContent(input: WordPressBuildContentInput): For
       officialSite: noticeSite,
       notificationUrl: safeHttpUrl(officialNotificationUrl),
       totalVacancies: hasOverviewVac ? totalVacancies : null,
+      advtNumber: fields.advertisement_number?.value ? advtNumber : null,
+      payScale: fields.salary_pay_level?.value ? payScale : null,
     });
-    if (isNoticeDoc) {
-      // The notice key-details table replaces the recruitment overview table for notices.
-      const start = htmlSections.findIndex((l) => l.includes('<h2>Notice Overview</h2>'));
-      const end = htmlSections.findIndex((l, i) => i > start && l.includes('</table>'));
-      if (start >= 0 && end > start) htmlSections.splice(start, end - start + 1);
-    }
+    // The notice/walk-in key-details table replaces the generic overview table to avoid repetition.
+    const start = htmlSections.findIndex((l) => l.includes('<h2>Notice Overview</h2>') || l.includes('<h2>Recruitment Overview</h2>'));
+    const end = htmlSections.findIndex((l, i) => i > start && l.includes('</table>'));
+    if (start >= 0 && end > start) htmlSections.splice(start, end - start + 1);
     htmlSections.push(...noticeHtml);
   }
 
@@ -698,7 +698,7 @@ export function buildWordPressJobContent(input: WordPressBuildContentInput): For
   const hasQual = qualOk;
   const hasAge = !!(ageMin || ageMax);
   const cleanTitle = recruitmentTitle.replace(/^\s*(?:subject|विषय)\s*[:\-–]+\s*[:\-–]*\s*/i, '');
-  if (!isNoticeDoc && !jobPosting.applicationsClosed) {
+  if (!isNoticeDoc && kind !== 'WALK_IN' && !jobPosting.applicationsClosed) {
     const steps: string[] = [
       `Official website ${officialSite ? `<a href="${escapeHtml(officialSite)}" target="_blank" rel="noopener">${escapeHtml(officialSite.replace(/^https?:\/\//, ''))}</a>` : ''} par jaayein.`,
       `Official notification PDF dhyan se padhein aur eligibility check karein.`,

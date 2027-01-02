@@ -223,6 +223,8 @@ export function buildNoticeSectionsHtml(params: {
   officialSite: string;
   notificationUrl: string;
   totalVacancies?: string | null;
+  advtNumber?: string | null;
+  payScale?: string | null;
 }): string[] {
   const { kind, facts, organization, officialSite } = params;
   const siteLink = officialSite
@@ -236,6 +238,12 @@ export function buildNoticeSectionsHtml(params: {
     ['Official Notice Title', params.noticeTitle],
     ['Update Type', KIND_LABEL[kind]],
   ];
+  if (params.advtNumber && !/not specified|refer official/i.test(params.advtNumber)) {
+    rows.push(['Advertisement No.', params.advtNumber]);
+  }
+  if (params.payScale && !/pay matrix|not specified|official notification/i.test(params.payScale)) {
+    rows.push(['Pay Scale / Salary', params.payScale]);
+  }
   if (facts.noticeDate) rows.push(['Notice Date', facts.noticeDate]);
   if (facts.qualifiedCount) rows.push(['Qualified / Shortlisted', `${facts.qualifiedCount} candidates`]);
   if (facts.nextStage) rows.push(['Next Stage', facts.nextStage]);
@@ -335,13 +343,15 @@ export function buildEvidenceTableHtml(
   const link = (p: number) =>
     notificationUrl ? `<a href="${esc(notificationUrl)}#page=${p}" target="_blank" rel="noopener">Page ${p}</a>` : `Page ${p}`;
   return [
-    `  <h2>Source Verification (Official PDF se)</h2>`,
-    `  <table class="omnihub-evidence-table">`,
-    `    <thead><tr><th>Detail</th><th>Value</th><th>PDF Page</th></tr></thead>`,
-    `    <tbody>`,
-    ...rows.map((r) => `      <tr><td>${esc(r.label)}</td><td>${esc(r.value.length > 90 ? r.value.slice(0, 88) + '…' : r.value)}</td><td>${link(r.page as number)}</td></tr>`),
-    `    </tbody>`,
-    `  </table>`,
+    `  <details class="omnihub-accordion" style="margin:16px 0;padding:10px 14px;border:1px solid #d0d7de;border-radius:8px;">`,
+    `    <summary style="cursor:pointer;font-weight:600;font-size:17px;">Source Verification (Official PDF se &middot; ${rows.length} facts)</summary>`,
+    `    <table class="omnihub-evidence-table">`,
+    `      <thead><tr><th>Detail</th><th>Value</th><th>PDF Page</th></tr></thead>`,
+    `      <tbody>`,
+    ...rows.map((r) => `        <tr><td>${esc(r.label)}</td><td>${esc(r.value.length > 90 ? r.value.slice(0, 88) + '…' : r.value)}</td><td>${link(r.page as number)}</td></tr>`),
+    `      </tbody>`,
+    `    </table>`,
+    `  </details>`,
   ];
 }
 
