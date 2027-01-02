@@ -156,7 +156,13 @@ add_filter('the_content', function($html){
     . ' &middot; Last verified: ' . esc_html($verifiedDate)
     . ($pages ? ' &middot; PDF p.' . esc_html(implode(', ', $pages)) : '');
   $ver='<div class="'.($isClosed?'ohd-vbar ohd-vbar--closed':'ohd-vbar').'">'.$metaLine.'</div>';
-  $hero='<div class="ohd-hero-card'.($isClosed?' ohd-hero-card--closed':'').'"><div class="ohd-badges">'.ohd_badges($i, !$isClosed).'</div>'.$note.$tilesHtml.'<div class="ohd-btns">'.$btn($b1,$isClosed?'ohd-btn-archived':'ohd-btn-main').$btn($b2,'ohd-btn-alt').'</div>'.$ver.'</div>';
+  $modeBox='';
+  if(!$isClosed && !empty($i['mode'])){
+    if($i['mode']==='walkin') $modeBox='<p class="ohd-mode ohd-mode--off"><b>Offline / Walk-In Bharti:</b> Isme online form nahi hai. Neeche se PDF download karke original documents ke saath seedha interview venue par report karein.</p>';
+    elseif($i['mode']==='offline') $modeBox='<p class="ohd-mode ohd-mode--off"><b>Offline Form (By Post / By Hand):</b> Official PDF se form print karke, documents attach karke notice me diye address par bhejein.</p>';
+    else $modeBox='<p class="ohd-mode ohd-mode--on"><b>Online Form:</b> Neeche <b>Apply Online</b> button se official registration page kholein, form bharein aur fee/printout save rakhein.</p>';
+  }
+  $hero='<div class="ohd-hero-card'.($isClosed?' ohd-hero-card--closed':'').'"><div class="ohd-badges">'.ohd_badges($i, !$isClosed).'</div>'.$note.$modeBox.$tilesHtml.'<div class="ohd-btns">'.$btn($b1,$isClosed?'ohd-btn-archived':'ohd-btn-main').$btn($b2,'ohd-btn-alt').'</div>'.$ver.'</div>';
   $html=preg_replace('#(<article class="omnihub-govjob-notification"[^>]*>)#','$1'.str_replace('$','\$',$hero),$html,1);
   $html=preg_replace('#<tr>\s*<th>Official Notice Title</th>\s*<td>.*?</td>\s*</tr>#s','',$html);
   $html=preg_replace('#<td>\s*(Notice me (sankhya )?nahi di gayi|Not specified in (the )?(official )?notice)\s*</td>#i','<td class="ohd-na">Official PDF me spasht nahi diya gaya.</td>',$html);
@@ -188,6 +194,8 @@ add_action('wp_head', function(){ if(!is_singular('post')) return; ?>
 .ohd-hero-card--closed{border-top-color:#B45309;background:#FFFDF5}
 .ohd-dl{margin:8px 0 0;font-size:15.5px;color:#0F172A}.ohd-dl b{color:#F97316}
 .ohd-warn{margin:8px 0 0;background:#FFFBEB;color:#92400E;border:1px solid #FCD34D;border-radius:10px;padding:10px 12px;font-weight:600;font-size:14.5px}
+.ohd-mode{margin:10px 0 0;border-radius:10px;padding:9px 12px;font-size:13.5px;line-height:1.45;border:1px solid #BFDBFE;background:#EFF6FF;color:#1E3A8A}
+.ohd-mode--off{border-color:#FCD34D;background:#FFFBEB;color:#78350F}
 .ohd-tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(165px,1fr));gap:10px;margin:14px 0}
 .ohd-tile{background:#FFFFFF;border:1px solid #E2E8F0;border-radius:12px;padding:12px 14px;min-width:0}
 .ohd-tile span{display:block;font-size:11.5px;color:#64748B;font-weight:700;text-transform:uppercase;letter-spacing:.35px}
@@ -311,6 +319,30 @@ add_shortcode('ohd_home', function(){
   if($by['answer']){ foreach(array_slice($by['answer'],0,6) as $p) $o.=$row($p); } else $o.='<div class="oh6-empty-col"><p>Abhi nayi answer key update nahi hai.</p></div>';
   $o.='</div></div>';
   $o.='</div></section>';
+
+  // 4b. Dedicated Online Forms vs Offline / Walk-In Forms section (crystal clear for applicants!)
+  $onlineActive = array_values(array_filter($active, function($p){ return (ohd_info($p->ID)['mode'] ?? '') === 'online'; }));
+  $offlineActive = array_values(array_filter($active, function($p){ return in_array(ohd_info($p->ID)['mode'] ?? '', array('offline','walkin'), true); }));
+  $o.='<section class="oh6-sec oh6-modes">';
+  // Online Forms card
+  $o.='<div class="oh6-mcard oh6-m-on"><div class="oh6-mh"><h3>&#127760; Online Forms (Direct Apply)</h3><span>'.count($onlineActive).' Active</span></div><div class="oh6-mb">';
+  if($onlineActive){
+    foreach(array_slice($onlineActive,0,4) as $p) $o.=$row($p,false);
+  } else {
+    $o.='<div class="oh6-mnote"><b>Abhi naye Online Forms verify ho rahe hain</b><p>Jaise hi SSC, BPSC, BSSC ya CSBC ka online form verify hoga, seedha <b>Apply Online</b> registration link yahan dikhega.</p></div>';
+  }
+  $o.='<div class="oh6-mguide"><b>Online Form kaise bharein?</b><ol><li>Post khol kar <b>Apply Online &#8599;</b> dabayein (direct official site).</li><li>Registration karein, details, photo &amp; signature upload karein.</li><li>Fee (agar ho) jama karke final printout save rakhein.</li></ol></div>';
+  $o.='</div></div>';
+  // Offline & Walk-In Forms card
+  $o.='<div class="oh6-mcard oh6-m-off"><div class="oh6-mh"><h3>&#128232; Offline &amp; Walk-In Forms</h3><span>'.count($offlineActive).' Active</span></div><div class="oh6-mb">';
+  if($offlineActive){
+    foreach(array_slice($offlineActive,0,4) as $p) $o.=$row($p,false);
+  } else {
+    $o.='<div class="oh6-mnote"><b>Abhi koi active Offline / Walk-In form nahi hai</b><p>Naye district court, hospital walk-in ya postal forms verify hote hi yahan dikhenge.</p></div>';
+  }
+  $o.='<div class="oh6-mguide"><b>Offline / Walk-In Form kaise bhejein?</b><ol><li>Official PDF download karke form/proforma print karein.</li><li>Self-attested documents, photo &amp; ID proof attach karein.</li><li>Notice ke address par <b>Speed Post / By Hand</b> ya seedha <b>Walk-In venue</b> par jaayein.</li></ol></div>';
+  $o.='</div></div>';
+  $o.='</section>';
 
   // 5. Browse by State & Board + Live Age Calculator Tool Card
   $o.='<section class="oh6-sec oh6-split">';
@@ -442,6 +474,20 @@ body.home .content-container.site-container{max-width:1200px!important;padding:0
 .oh6-mon{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 14px}
 .oh6-mon span{font-size:11.5px;font-weight:700;color:#047857;background:#ECFDF5;border:1px solid #A7F3D0;border-radius:999px;padding:3px 9px}
 .oh6-empty-col a{display:inline-block;padding:8px 13px;border-radius:8px;background:#ECFDF5;color:#047857!important;font-weight:700;text-decoration:none!important;font-size:12.5px;border:1px solid #A7F3D0}
+.oh6-modes{display:grid;grid-template-columns:1fr 1fr;gap:16px;align-items:stretch}
+.oh6-mcard{background:#FFFFFF;border:1px solid #E2E8F0;border-radius:16px;overflow:hidden;box-shadow:0 4px 16px rgba(7,25,54,.05);display:flex;flex-direction:column}
+.oh6-mh{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:13px 16px;color:#FFFFFF}
+.oh6-m-on .oh6-mh{background:linear-gradient(135deg,#0C2B5E,#1D4ED8)}
+.oh6-m-off .oh6-mh{background:linear-gradient(135deg,#B45309,#D97706)}
+.oh6-mh h3{color:#FFFFFF!important;font-size:15.5px!important;font-weight:800!important;margin:0!important}
+.oh6-mh span{background:rgba(255,255,255,.2);color:#FFFFFF;font-size:11.5px;font-weight:800;padding:3px 9px;border-radius:999px;white-space:nowrap}
+.oh6-mb{display:flex;flex-direction:column;flex:1;justify-content:space-between}
+.oh6-mnote{padding:14px 16px;color:#475569;font-size:13px;line-height:1.5}
+.oh6-mnote b{display:block;color:#071936;margin-bottom:4px}.oh6-mnote p{margin:0}
+.oh6-mguide{background:#F8FAFC;border-top:1px solid #E2E8F0;padding:12px 16px;font-size:12.5px;color:#334155}
+.oh6-mguide b{display:block;color:#071936;margin-bottom:5px;font-size:12.5px}
+.oh6-mguide ol{margin:0;padding-left:18px;line-height:1.55}
+@media(max-width:767px){.oh6-modes{grid-template-columns:1fr}}
 .oh6-split,.oh6-split2{display:grid;grid-template-columns:1.25fr 1fr;gap:16px}
 .oh6-panel{background:#FFFFFF;border:1px solid #E2E8F0;border-radius:16px;padding:20px;box-shadow:0 4px 14px rgba(7,25,54,.04)}
 .oh6-panel h3{font-size:16.5px!important;color:#071936!important;font-weight:800!important;margin:0 0 12px!important}
@@ -539,13 +585,23 @@ function ohd_info($pid){
     ?: get_post_meta($pid,'omnihub_advertisement_number',true);
   if (stripos($advt, 'refer official') !== false || stripos($advt, 'not specified') !== false) $advt = '';
   $pdf=$href('Official Notification PDF') ?: $href('Archived Notification PDF');
+  $apply=$href('Apply Online');
+  $mode=''; $mode_label='';
+  if($type==='walkin'){ $mode='walkin'; $mode_label='Walk-In (Offline)'; }
+  elseif($type==='job'){
+    $plain=wp_strip_all_tags($html);
+    if($apply){ $mode='online'; $mode_label='Online Form'; }
+    elseif(preg_match('/\b(offline|speed\s+post|registered\s+post|by\s+hand|by\s+post|prescribed\s+(?:format|proforma))\b|डाक\s+द्वारा|ऑफलाइन/iu',$plain)){ $mode='offline'; $mode_label='Offline Form'; }
+    else { $mode='online'; $mode_label='Online Form'; }
+  }
   $cache[$pid]=array('type'=>$type,'label'=>$labels[$type],'status'=>$st,'cls'=>$cls,'key'=>$key,'keylbl'=>$keylbl,'days'=>$days,'active'=>in_array($cls,array('green','orange')) && in_array($type,array('job','walkin')),
-    'org'=>$org,'short'=>$short,'pdf'=>$pdf,'apply'=>$href('Apply Online'),'site'=>$href('Official Website'),'advt'=>$advt,
+    'mode'=>$mode,'mode_label'=>$mode_label,
+    'org'=>$org,'short'=>$short,'pdf'=>$pdf,'apply'=>$apply,'site'=>$href('Official Website'),'advt'=>$advt,
     'vac'=>$vac,'qual'=>$txt('Qualification'),'rows'=>$rows);
   return $cache[$pid];
 }
 function ohd_fmt($ymd){ return $ymd?date_i18n('d M Y',strtotime($ymd)):''; }
-function ohd_badges($i,$verified=true){ return (stripos($i['status'],$i['label'])===false?'<span class="ohb ohb-type">'.esc_html($i['label']).'</span>':'').'<span class="ohb ohb-'.$i['cls'].'">'.esc_html($i['status']).'</span>'.($verified?'<span class="ohb ohb-ver">&#10003; Verified</span>':''); }
+function ohd_badges($i,$verified=true){ return (stripos($i['status'],$i['label'])===false?'<span class="ohb ohb-type">'.esc_html($i['label']).'</span>':'').(!empty($i['mode_label'])?'<span class="ohb '.($i['mode']==='online'?'ohb-mode-on':'ohb-mode-off').'">'.esc_html($i['mode_label']).'</span>':'').'<span class="ohb ohb-'.$i['cls'].'">'.esc_html($i['status']).'</span>'.($verified?'<span class="ohb ohb-ver">&#10003; Verified</span>':''); }
 }
 add_filter('comments_open',function($o,$id){ return get_post_type($id)==='post'?false:$o; },10,2);
 add_action('wp_head',function(){ ?>
@@ -554,6 +610,7 @@ add_action('wp_head',function(){ ?>
 .ohb-type{background:#EFF6FF;color:#1D4ED8;border:1px solid #BFDBFE}.ohb-ver{background:#ECFDF5;color:#047857;border:1px solid #A7F3D0}
 .ohb-green{background:#059669;color:#FFFFFF}.ohb-orange{background:#F97316;color:#FFFFFF}.ohb-red{background:#DC2626;color:#FFFFFF}
 .ohb-gray{background:#64748B;color:#FFFFFF}.ohb-blue{background:#1D4ED8;color:#FFFFFF}.ohb-yellow{background:#F59E0B;color:#FFFFFF}
+.ohb-mode-on{background:#DBEAFE;color:#1E40AF;border:1px solid #93C5FD}.ohb-mode-off{background:#FEF3C7;color:#92400E;border:1px solid #FCD34D}
 </style>
 <?php },5);
 PHP;
