@@ -1,12 +1,11 @@
 <?php
 /**
  * Plugin Name: OmniHub Brand & UX Polish
- * Description: Companion mu-plugin for OmniHub Daily: unified brand tokens, responsive styling for
- *              job cards & archives, header logo sizing guard, self-excluding Related Updates
- *              shortcode, interactive Age Calculator shortcode, Rank Math breadcrumbs,
- *              favicon.ico 301 redirect (when Site Icon is set), and helpful empty-category
- *              guidance (including Kadence theme hook).
- * Version:     1.2.0
+ * Description: Companion mu-plugin for OmniHub Daily v5: unified modern design tokens, homepage &
+ *              header logo guard, clean archive & post polish, interactive 2-column Age Calculator
+ *              shortcode with DD/MM/YYYY readout, Rank Math breadcrumbs, favicon.ico 301 fallback,
+ *              and Kadence-compatible empty-category guidance.
+ * Version:     1.3.0
  * License:     Apache-2.0
  *
  * Install as a must-use plugin: copy to wp-content/mu-plugins/omnihub-brand-ux.php.
@@ -17,7 +16,7 @@ if (!defined('ABSPATH')) {
 }
 
 /**
- * 1. Redirect /favicon.ico requests to the configured WordPress Site Icon to eliminate 404 noise.
+ * 1. Redirect /favicon.ico requests to the configured WordPress Site Icon (fallback when no static file).
  */
 add_action('template_redirect', function () {
     $uri = isset($_SERVER['REQUEST_URI']) ? parse_url($_SERVER['REQUEST_URI'], PHP_URL_PATH) : '';
@@ -32,34 +31,56 @@ add_action('template_redirect', function () {
 }, 1);
 
 /**
- * 2. Unified, brand-grade, mobile-first styling (aligned with Code Snippets #7-#11).
+ * 2. Unified v5 brand tokens & global layout polish (loads on front page, pages, posts, archives, search).
  */
 add_action('wp_head', function () {
-    if (!is_singular('post') && !is_archive() && !is_home() && !is_search()) {
+    if (!is_front_page() && !is_home() && !is_singular() && !is_archive() && !is_search()) {
         return;
     }
     ?>
 <style id="omnihub-brand-ux">
 :root {
-    --oh-navy: #0B3D91;
-    --oh-navy-dark: #072A66;
-    --oh-orange: #FF7A00;
-    --oh-green: #12A150;
-    --oh-red: #C94141;
-    --oh-amber: #9A6700;
-    --oh-bg: #F5F8FC;
+    --oh-navy: #0B2D6B;
+    --oh-navy-deep: #061A40;
+    --oh-royal: #1D4ED8;
+    --oh-orange: #F97316;
+    --oh-green: #059669;
+    --oh-violet: #6D28D9;
+    --oh-red: #DC2626;
+    --oh-amber: #B45309;
+    --oh-bg: #F1F5F9;
+    --oh-surface: #FFFFFF;
     --oh-text: #0F172A;
-    --oh-muted: #5B6B7C;
+    --oh-muted: #64748B;
     --oh-line: #E2E8F0;
 }
 .custom-logo-link img,
 .site-branding img.custom-logo,
 .site-logo img {
-    max-height: 44px !important;
+    max-height: 42px !important;
     width: auto !important;
     height: auto !important;
     object-fit: contain;
     vertical-align: middle;
+}
+/* Remove empty Kadence banner on Age Calculator (#1936) so the tool sits right above the fold */
+.page-id-1936 .entry-hero,
+.page-id-1936 .entry-header {
+    display: none !important;
+}
+.page-id-1936 .content-area {
+    margin: 18px auto 40px !important;
+    background: transparent !important;
+}
+.page-id-1936 .entry-content-wrap {
+    background: transparent !important;
+    box-shadow: none !important;
+    padding: 0 !important;
+}
+/* Remove lonely single-sided Previous post divider on single posts */
+.single-post .post-navigation,
+.single-post nav.navigation.post-navigation {
+    display: none !important;
 }
 .omnihub-govjob-notification {
     font-family: Inter, "Noto Sans", "Noto Sans Devanagari", system-ui, -apple-system, sans-serif;
@@ -67,60 +88,35 @@ add_action('wp_head', function () {
     color: var(--oh-text);
 }
 .omnihub-govjob-notification .omnihub-applications-closed {
-    border: 1px solid #d29922;
+    border: 1px solid #FCD34D;
     border-left: 4px solid var(--oh-amber);
-    background: #fff8c5;
+    background: #FFFBEB;
     padding: 10px 14px;
-    border-radius: 8px;
-    color: #5c3d00;
-}
-.omnihub-govjob-notification .omnihub-pdf-archived {
-    color: #ffffff;
+    border-radius: 10px;
+    color: #78350F;
 }
 .omnihub-accordion {
-    background: #fafbfc;
+    background: #F8FAFC;
     border: 1px solid var(--oh-line);
     border-radius: 10px;
+    transition: background .15s;
 }
 .omnihub-accordion[open] {
-    background: #ffffff;
+    background: #FFFFFF;
 }
 .omnihub-accordion summary {
     color: var(--oh-navy);
     list-style-position: inside;
     min-height: 28px;
 }
-.omnihub-related-updates {
-    margin: 24px 0 0;
-    padding: 14px 16px;
-    border: 1px solid var(--oh-line);
-    border-radius: 12px;
-    background: #ffffff;
-}
-.omnihub-related-updates h3 {
-    margin: 0 0 10px;
-    font-size: 1.05rem;
-    color: var(--oh-navy);
-}
-.omnihub-related-updates ul {
-    margin: 0;
-    padding-left: 18px;
-}
-.omnihub-related-updates li {
-    margin: 0 0 6px;
-}
-.omnihub-related-meta {
-    font-size: 0.85rem;
-    color: var(--oh-muted);
-    margin-left: 6px;
-}
 .omnihub-empty-cat {
-    background: #ffffff;
+    background: #FFFFFF;
     border: 1px solid var(--oh-line);
-    border-left: 4px solid var(--oh-navy);
-    border-radius: 12px;
-    padding: 18px;
+    border-left: 4px solid var(--oh-royal);
+    border-radius: 14px;
+    padding: 20px;
     margin: 18px 0;
+    box-shadow: 0 4px 16px rgba(15, 23, 42, .05);
 }
 .omnihub-empty-cat h3 {
     margin: 0 0 8px;
@@ -137,31 +133,187 @@ add_action('wp_head', function () {
     display: inline-block;
     padding: 8px 14px;
     border-radius: 999px;
-    background: #EEF4FF;
-    color: var(--oh-navy);
+    background: #EFF6FF;
+    color: var(--oh-royal);
     font-weight: 600;
     font-size: 0.9rem;
     text-decoration: none;
-    border: 1px solid #C7D9F8;
+    border: 1px solid #BFDBFE;
 }
 .omnihub-empty-links a:hover {
-    background: var(--oh-navy);
-    color: #ffffff;
+    background: var(--oh-royal);
+    color: #FFFFFF;
 }
 .archive .entry.loop-entry,
 .search .entry.loop-entry {
-    border-radius: 12px;
+    border-radius: 14px;
     border: 1px solid var(--oh-line);
-    box-shadow: 0 2px 10px rgba(15, 23, 42, 0.05);
+    background: #FFFFFF;
+    box-shadow: 0 2px 12px rgba(15, 23, 42, .04);
+}
+/* Modern structured footer */
+.ohd-footer-wrap {
+    max-width: 1180px;
+    margin: 0 auto;
+    padding: 36px 20px 22px;
+    color: #CBD5E1;
+    font-family: Inter, "Noto Sans", system-ui, sans-serif;
+}
+.ohd-footer-grid {
+    display: grid;
+    grid-template-columns: 1.5fr 1fr 1fr;
+    gap: 28px;
+    padding-bottom: 24px;
+    border-bottom: 1px solid rgba(255, 255, 255, .12);
+}
+.ohd-footer-wrap h4 {
+    color: #FFFFFF !important;
+    font-size: 15px !important;
+    font-weight: 700 !important;
+    margin: 0 0 12px !important;
+    letter-spacing: .2px;
+}
+.ohd-footer-brand p {
+    margin: 8px 0 0;
+    font-size: 13.5px;
+    line-height: 1.6;
+    color: #94A3B8;
+}
+.ohd-footer-badge {
+    display: inline-block;
+    margin-top: 12px;
+    padding: 4px 10px;
+    border-radius: 999px;
+    background: rgba(5, 150, 105, .2);
+    border: 1px solid rgba(52, 211, 153, .35);
+    color: #6EE7B7;
+    font-size: 12px;
+    font-weight: 600;
+}
+.ohd-footer-links {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: grid;
+    gap: 8px;
+}
+.ohd-footer-links a {
+    color: #CBD5E1 !important;
+    text-decoration: none !important;
+    font-size: 14px;
+    transition: color .15s;
+}
+.ohd-footer-links a:hover {
+    color: #FDBA74 !important;
+}
+.ohd-footer-bottom {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 8px;
+    padding-top: 16px;
+    font-size: 12.5px;
+    color: #94A3B8;
+}
+.site-footer .site-middle-footer-wrap,
+.site-footer .site-bottom-footer-wrap {
+    display: none !important;
+}
+@media (max-width: 768px) {
+    .ohd-footer-grid {
+        grid-template-columns: 1fr;
+        gap: 20px;
+    }
+    .ohd-footer-wrap {
+        padding: 28px 16px 84px;
+    }
 }
 </style>
     <?php
 }, 20);
 
 /**
- * 3. Self-excluding Related Updates block: matches same source/organization meta or category,
- *    never includes the current post, and never outputs an ugly "No related posts" message.
- *    Usage: [omnihub_related_jobs limit="5"]
+ * 3. Clean 3-column OmniHub Daily v5 footer replacing sparse default Kadence bar.
+ */
+add_action('kadence_before_footer_close', function () {
+    $cl = function ($slug, $label) {
+        $t = get_category_by_slug($slug);
+        return $t ? '<li><a href="' . esc_url(get_category_link($t)) . '">' . esc_html($label) . '</a></li>' : '';
+    };
+    $pl = function ($slug, $label) {
+        $p = get_page_by_path($slug);
+        return $p ? '<li><a href="' . esc_url(get_permalink($p)) . '">' . esc_html($label) . '</a></li>' : '';
+    };
+    ?>
+<div class="ohd-footer-wrap" id="ohd-v5-footer">
+  <div class="ohd-footer-grid">
+    <div class="ohd-footer-brand">
+      <h4>OmniHub Daily</h4>
+      <p>Official .gov.in aur .nic.in notification PDFs se verify kiye gaye Sarkari Naukri, Result, Answer Key aur Admit Card updates — bina clickbait aur bina anuman ke.</p>
+      <span class="ohd-footer-badge">&#10003; Independent Verified Portal</span>
+    </div>
+    <div>
+      <h4>Quick Sections</h4>
+      <ul class="ohd-footer-links">
+        <?php echo $cl('latest-jobs', 'Latest Jobs'); ?>
+        <?php echo $cl('result', 'Result Out'); ?>
+        <?php echo $cl('answer-key', 'Answer Key'); ?>
+        <?php echo $cl('admit-card', 'Admit Card'); ?>
+        <?php echo $cl('bihar-jobs', 'Bihar Jobs'); ?>
+        <?php echo $cl('staff-selection-commission', 'SSC Updates'); ?>
+        <?php echo $pl('age-calculator', 'Age Calculator'); ?>
+      </ul>
+    </div>
+    <div>
+      <h4>Trust &amp; Legal</h4>
+      <ul class="ohd-footer-links">
+        <?php echo $pl('about', 'About Us'); ?>
+        <?php echo $pl('editorial-policy', 'Editorial Policy (How We Verify)'); ?>
+        <?php echo $pl('corrections', 'Corrections / Galti Sudhaar'); ?>
+        <?php echo $pl('disclaimer', 'Disclaimer'); ?>
+        <?php echo $pl('privacy-policy', 'Privacy Policy'); ?>
+        <?php echo $pl('contact', 'Contact'); ?>
+      </ul>
+    </div>
+  </div>
+  <div class="ohd-footer-bottom">
+    <span>&copy; <?php echo esc_html(gmdate('Y')); ?> OmniHub Daily &middot; Sabse Pehle, Sabse Sahi</span>
+    <span>Independent informational site &mdash; not affiliated with any government agency.</span>
+  </div>
+</div>
+    <?php
+});
+// Fallback if theme hook differs — render once via wp_footer inside JS replacement into .site-footer.
+add_action('wp_footer', function () {
+    $cl = function ($slug, $label) {
+        $t = get_category_by_slug($slug);
+        return $t ? '<li><a href="' . esc_url(get_category_link($t)) . '">' . esc_html($label) . '</a></li>' : '';
+    };
+    $pl = function ($slug, $label) {
+        $p = get_page_by_path($slug);
+        return $p ? '<li><a href="' . esc_url(get_permalink($p)) . '">' . esc_html($label) . '</a></li>' : '';
+    };
+    $html = '<div class="ohd-footer-wrap" id="ohd-v5-footer"><div class="ohd-footer-grid">'
+        . '<div class="ohd-footer-brand"><h4>OmniHub Daily</h4><p>Official .gov.in aur .nic.in notification PDFs se verify kiye gaye Sarkari Naukri, Result, Answer Key aur Admit Card updates — bina clickbait aur bina anuman ke.</p><span class="ohd-footer-badge">&#10003; Independent Verified Portal</span></div>'
+        . '<div><h4>Quick Sections</h4><ul class="ohd-footer-links">' . $cl('latest-jobs', 'Latest Jobs') . $cl('result', 'Result Out') . $cl('answer-key', 'Answer Key') . $cl('admit-card', 'Admit Card') . $cl('bihar-jobs', 'Bihar Jobs') . $cl('staff-selection-commission', 'SSC Updates') . $pl('age-calculator', 'Age Calculator') . '</ul></div>'
+        . '<div><h4>Trust &amp; Legal</h4><ul class="ohd-footer-links">' . $pl('about', 'About Us') . $pl('editorial-policy', 'Editorial Policy') . $pl('corrections', 'Corrections / Galti Sudhaar') . $pl('disclaimer', 'Disclaimer') . $pl('privacy-policy', 'Privacy Policy') . $pl('contact', 'Contact') . '</ul></div>'
+        . '</div><div class="ohd-footer-bottom"><span>&copy; ' . esc_html(gmdate('Y')) . ' OmniHub Daily &middot; Sabse Pehle, Sabse Sahi</span><span>Independent informational site &mdash; not affiliated with any government agency.</span></div></div>';
+    ?>
+<script>
+(function(){
+  if (document.getElementById('ohd-v5-footer')) return;
+  var f = document.querySelector('#colophon, footer.site-footer, footer');
+  if (!f) return;
+  var d = document.createElement('div');
+  d.innerHTML = <?php echo wp_json_encode($html); ?>;
+  f.appendChild(d.firstElementChild);
+})();
+</script>
+    <?php
+}, 90);
+
+/**
+ * 4. Self-excluding Related Updates shortcode ([omnihub_related_jobs limit="5"]).
  */
 function omnihub_render_related_jobs($limit = 5) {
     $post_id = get_queried_object_id();
@@ -180,13 +332,7 @@ function omnihub_render_related_jobs($limit = 5) {
             'posts_per_page' => $limit,
             'post__not_in'   => $exclude,
             'no_found_rows'  => true,
-            'meta_query'     => array(
-                array(
-                    'key'     => 'omnihub_source_id',
-                    'value'   => $source_id,
-                    'compare' => '=',
-                ),
-            ),
+            'meta_query'     => array(array('key' => 'omnihub_source_id', 'value' => $source_id, 'compare' => '=')),
         ));
         foreach ($q->posts as $p) {
             $found[$p->ID] = $p;
@@ -217,7 +363,6 @@ function omnihub_render_related_jobs($limit = 5) {
     if (empty($found)) {
         return '';
     }
-
     $items = '';
     foreach ($found as $p) {
         $title = esc_html(get_the_title($p->ID));
@@ -227,14 +372,13 @@ function omnihub_render_related_jobs($limit = 5) {
     }
     return "<section class=\"omnihub-related-updates\" aria-label=\"Related Updates\"><h3>Related Updates</h3><ul>{$items}</ul></section>";
 }
-
 add_shortcode('omnihub_related_jobs', function ($atts) {
     $atts = shortcode_atts(array('limit' => 5), $atts, 'omnihub_related_jobs');
     return omnihub_render_related_jobs($atts['limit']);
 });
 
 /**
- * 4. Helpful empty-category fallback for standard WP & Kadence themes instead of raw "Nothing Found".
+ * 5. Helpful empty-category fallback for standard WP & Kadence themes.
  */
 function omnihub_render_empty_category_card() {
     static $rendered = false;
@@ -243,11 +387,7 @@ function omnihub_render_empty_category_card() {
     }
     $rendered = true;
     $cat = single_cat_title('', false);
-    $quick = array(
-        array('Latest Verified Results', 'result'),
-        array('Answer Keys', 'answer-key'),
-        array('Bihar Jobs', 'bihar-jobs'),
-    );
+    $quick = array(array('Result Out', 'result'), array('Answer Keys', 'answer-key'), array('Bihar Jobs', 'bihar-jobs'));
     $links = '<a href="' . esc_url(home_url('/')) . '">Home (All Updates)</a>';
     foreach ($quick as $q) {
         $term = get_category_by_slug($q[1]);
@@ -259,19 +399,12 @@ function omnihub_render_empty_category_card() {
     if ($age_page) {
         $links .= '<a href="' . esc_url(get_permalink($age_page)) . '">Age Calculator</a>';
     }
-    echo '<div class="omnihub-empty-cat">';
-    echo '<h3>Abhi ' . esc_html($cat) . ' me naya verified update nahi hai</h3>';
-    echo '<p style="margin:0;">Sirf official PDF se verify kiye gaye notifications hi yahan publish hote hain. Tab tak niche diye active sections dekhein:</p>';
-    echo '<div class="omnihub-empty-links">' . $links . '</div>';
-    echo '</div>';
+    echo '<div class="omnihub-empty-cat"><h3>Abhi ' . esc_html($cat) . ' me naya verified update nahi hai</h3><p style="margin:0;">Sirf official PDF se verify kiye gaye notifications hi yahan publish hote hain. Tab tak niche diye active sections dekhein:</p><div class="omnihub-empty-links">' . $links . '</div></div>';
 }
-
 add_action('loop_no_results', 'omnihub_render_empty_category_card');
 add_action('kadence_archive_no_results', 'omnihub_render_empty_category_card');
 add_action('wp_footer', function () {
-    if (!is_category()) {
-        return;
-    }
+    if (!is_category()) return;
     global $wp_query;
     if ($wp_query && $wp_query->post_count === 0) {
         ?>
@@ -281,14 +414,9 @@ add_action('wp_footer', function () {
   var target = document.querySelector('#archive-container, .content-area .site-main, .content-area');
   if (!target) return;
   var box = document.createElement('div');
-  box.innerHTML = <?php
-      ob_start();
-      omnihub_render_empty_category_card();
-      echo wp_json_encode(ob_get_clean());
-  ?>;
+  box.innerHTML = <?php ob_start(); omnihub_render_empty_category_card(); echo wp_json_encode(ob_get_clean()); ?>;
   var defErr = target.querySelector('.no-results, .error-404');
-  if (defErr) { defErr.replaceWith(box.firstElementChild); }
-  else { target.appendChild(box.firstElementChild); }
+  if (defErr) { defErr.replaceWith(box.firstElementChild); } else { target.appendChild(box.firstElementChild); }
 })();
 </script>
         <?php
@@ -296,79 +424,109 @@ add_action('wp_footer', function () {
 }, 50);
 
 /**
- * 5. Interactive, mobile-first Sarkari Exam Age Calculator shortcode ([omnihub_age_calculator]).
- *    Rendered via PHP so WordPress wp_kses never strips the <script>.
+ * 6. Sleek 2-column Sarkari Exam Age Calculator shortcode ([omnihub_age_calculator]) with DD/MM/YYYY readout.
  */
 add_shortcode('omnihub_age_calculator', function () {
     $today = current_time('Y-m-d');
     ob_start();
     ?>
-<div class="ohd-age-wrap" style="max-width:580px;margin:10px auto 24px;background:#fff;border:1px solid #E2E8F0;border-radius:16px;padding:22px;box-shadow:0 6px 20px rgba(11,61,145,.07);">
-  <p style="margin:0 0 14px;color:#475569;font-size:15px;">Apni Date of Birth aur official notification me di gayi age cut-off date daalein. Exact umar <strong>saal, mahine aur din</strong> me turant milegi.</p>
-  <form id="ohd-age-form" onsubmit="return false;" style="display:grid;gap:14px;">
-    <label style="display:block;font-weight:600;color:#0B3D91;font-size:14.5px;">Date of Birth (Janm Tithi)
-      <input type="date" id="ohd-dob" required style="display:block;width:100%;margin-top:6px;padding:11px 12px;border:1px solid #CBD5E1;border-radius:10px;font-size:16px;box-sizing:border-box;">
-    </label>
-    <label style="display:block;font-weight:600;color:#0B3D91;font-size:14.5px;">Age as on Date (Cut-off Date)
-      <input type="date" id="ohd-asof" value="<?php echo esc_attr($today); ?>" required style="display:block;width:100%;margin-top:6px;padding:11px 12px;border:1px solid #CBD5E1;border-radius:10px;font-size:16px;box-sizing:border-box;">
-    </label>
-    <div style="display:grid;grid-template-columns:1fr auto;gap:10px;margin-top:4px;">
-      <button type="button" id="ohd-age-btn" style="background:#FF7A00;color:#fff;border:0;border-radius:10px;padding:12px 20px;font-weight:700;font-size:16px;cursor:pointer;min-height:46px;">Calculate Exact Age</button>
-      <button type="button" id="ohd-age-reset" style="background:#F1F5F9;color:#0B3D91;border:1px solid #CBD5E1;border-radius:10px;padding:12px 16px;font-weight:600;font-size:14px;cursor:pointer;min-height:46px;">Reset</button>
+<style>
+.ohd-age-shell{max-width:980px;margin:0 auto;font-family:Inter,'Noto Sans','Noto Sans Devanagari',system-ui,sans-serif}
+.ohd-age-hero{background:linear-gradient(135deg,#061A40,#0B2D6B 55%,#1D4ED8);color:#fff;border-radius:18px;padding:26px 24px;margin:0 0 18px;box-shadow:0 12px 30px rgba(6,26,64,.16)}
+.ohd-age-hero span{display:inline-block;background:rgba(5,150,105,.9);font-size:12px;font-weight:700;padding:4px 10px;border-radius:999px;margin-bottom:8px}
+.ohd-age-hero h1{color:#fff!important;font-size:clamp(24px,4vw,32px)!important;margin:0 0 6px!important;font-weight:800}
+.ohd-age-hero p{margin:0;color:#DBEAFE;font-size:15px}
+.ohd-age-grid{display:grid;grid-template-columns:1.3fr .9fr;gap:18px;align-items:start}
+.ohd-age-card,.ohd-age-side{background:#fff;border:1px solid #E2E8F0;border-radius:16px;padding:22px;box-shadow:0 4px 18px rgba(15,23,42,.05)}
+.ohd-age-side h2{font-size:17px!important;color:#0B2D6B!important;margin:0 0 12px!important}
+.ohd-age-table{width:100%;border-collapse:collapse;font-size:14px}
+.ohd-age-table th,.ohd-age-table td{padding:9px 10px;border-bottom:1px solid #E2E8F0;text-align:left}
+.ohd-age-table th{background:#F8FAFC;color:#0B2D6B;font-weight:700}
+.ohd-age-preview{font-size:12.5px;color:#64748B;margin-top:4px;font-weight:500}
+@media(max-width:768px){.ohd-age-grid{grid-template-columns:1fr}}
+</style>
+<div class="ohd-age-shell">
+  <div class="ohd-age-hero">
+    <span>&#9889; Free Sarkari Exam Tool</span>
+    <h1>Age Calculator (Exact Umar Check)</h1>
+    <p>SSC, BPSC, BSSC, UPSC, Railway aur Bihar exams ki cut-off date par apni exact umar seconds me check karein.</p>
+  </div>
+  <div class="ohd-age-grid">
+    <div class="ohd-age-card">
+      <form id="ohd-age-form" onsubmit="return false;" style="display:grid;gap:14px;">
+        <label style="display:block;font-weight:700;color:#0B2D6B;font-size:14.5px;">Date of Birth (Janm Tithi)
+          <input type="date" id="ohd-dob" required style="display:block;width:100%;margin-top:6px;padding:12px;border:1.5px solid #CBD5E1;border-radius:10px;font-size:16px;box-sizing:border-box;">
+          <div id="ohd-dob-in" class="ohd-age-preview">Format: DD/MM/YYYY</div>
+        </label>
+        <label style="display:block;font-weight:700;color:#0B2D6B;font-size:14.5px;">Age as on Date (Cut-off Date)
+          <input type="date" id="ohd-asof" value="<?php echo esc_attr($today); ?>" required style="display:block;width:100%;margin-top:6px;padding:12px;border:1.5px solid #CBD5E1;border-radius:10px;font-size:16px;box-sizing:border-box;">
+          <div id="ohd-asof-in" class="ohd-age-preview"></div>
+        </label>
+        <div style="display:grid;grid-template-columns:1fr auto;gap:10px;margin-top:4px;">
+          <button type="button" id="ohd-age-btn" style="background:#F97316;color:#fff;border:0;border-radius:10px;padding:13px 20px;font-weight:700;font-size:16px;cursor:pointer;min-height:48px;">Calculate Exact Age</button>
+          <button type="button" id="ohd-age-reset" style="background:#F1F5F9;color:#0B2D6B;border:1px solid #CBD5E1;border-radius:10px;padding:12px 16px;font-weight:600;font-size:14px;cursor:pointer;min-height:48px;">Reset</button>
+        </div>
+      </form>
+      <div id="ohd-age-out" aria-live="polite" style="display:none;margin-top:18px;padding:18px;border-radius:12px;background:#ECFDF5;border:1px solid #6EE7B7;color:#0F172A;"></div>
     </div>
-  </form>
-  <div id="ohd-age-out" aria-live="polite" style="display:none;margin-top:18px;padding:16px;border-radius:12px;background:#EEFBF3;border:1px solid #BCE5CD;color:#0F172A;"></div>
-  <p style="margin:14px 0 0;font-size:13px;color:#64748B;"><strong>Note:</strong> Category age relaxation (OBC, SC/ST, EWS, Female, PwD, Ex-Servicemen) ke liye hamesha official notification PDF check karein.</p>
+    <div class="ohd-age-side">
+      <h2>Typical Age Relaxation Guide</h2>
+      <table class="ohd-age-table">
+        <thead><tr><th>Category</th><th>Usual Relaxation*</th></tr></thead>
+        <tbody>
+          <tr><td>General / UR</td><td>As per post limit</td></tr>
+          <tr><td>OBC / EBC / BC</td><td>+3 Years</td></tr>
+          <tr><td>SC / ST</td><td>+5 Years</td></tr>
+          <tr><td>PwD (Divyang)</td><td>+10 Years (up to 15)</td></tr>
+          <tr><td>Ex-Servicemen</td><td>As per Govt rules</td></tr>
+        </tbody>
+      </table>
+      <p style="margin:12px 0 0;font-size:12.5px;color:#64748B;">*Ye sirf general reference hai. Final eligibility aur exact cut-off date ke liye hamesha <strong>official notification PDF</strong> dekhein.</p>
+    </div>
+  </div>
 </div>
 <script>
 (function(){
   var dobEl = document.getElementById('ohd-dob');
   var asEl  = document.getElementById('ohd-asof');
+  var dobIn = document.getElementById('ohd-dob-in');
+  var asIn  = document.getElementById('ohd-asof-in');
   var btn   = document.getElementById('ohd-age-btn');
   var rst   = document.getElementById('ohd-age-reset');
   var out   = document.getElementById('ohd-age-out');
   if (!btn || !dobEl || !asEl || !out) return;
+  function fmtIn(v) {
+    if (!v) return 'Format: DD/MM/YYYY';
+    var p = v.split('-');
+    return p.length === 3 ? 'Indian format: ' + p[2] + '/' + p[1] + '/' + p[0] : '';
+  }
+  asIn.textContent = fmtIn(asEl.value);
+  dobEl.addEventListener('change', function(){ dobIn.textContent = fmtIn(dobEl.value); });
+  asEl.addEventListener('change', function(){ asIn.textContent = fmtIn(asEl.value); });
   function calc() {
     if (!dobEl.value || !asEl.value) {
-      out.style.display = 'block';
-      out.style.background = '#FFF8C5';
-      out.style.borderColor = '#D29922';
-      out.innerHTML = '<strong>Kripya Date of Birth aur Cut-off Date dono chunein.</strong>';
-      return;
+      out.style.display = 'block'; out.style.background = '#FFFBEB'; out.style.borderColor = '#FCD34D';
+      out.innerHTML = '<strong>Kripya Date of Birth aur Cut-off Date dono chunein.</strong>'; return;
     }
-    var p1 = dobEl.value.split('-').map(Number);
-    var p2 = asEl.value.split('-').map(Number);
-    var d1 = new Date(Date.UTC(p1[0], p1[1] - 1, p1[2]));
-    var d2 = new Date(Date.UTC(p2[0], p2[1] - 1, p2[2]));
+    var p1 = dobEl.value.split('-').map(Number), p2 = asEl.value.split('-').map(Number);
+    var d1 = new Date(Date.UTC(p1[0], p1[1] - 1, p1[2])), d2 = new Date(Date.UTC(p2[0], p2[1] - 1, p2[2]));
     if (d2 < d1) {
-      out.style.display = 'block';
-      out.style.background = '#FBECEC';
-      out.style.borderColor = '#C94141';
-      out.innerHTML = '<strong>Cut-off date, Date of Birth se pehle nahi ho sakti.</strong>';
-      return;
+      out.style.display = 'block'; out.style.background = '#FEF2F2'; out.style.borderColor = '#FCA5A5';
+      out.innerHTML = '<strong>Cut-off date, Date of Birth se pehle nahi ho sakti.</strong>'; return;
     }
-    var y = p2[0] - p1[0];
-    var m = p2[1] - p1[1];
-    var d = p2[2] - p1[2];
-    if (d < 0) {
-      m -= 1;
-      var prevMonthDays = new Date(Date.UTC(p2[0], p2[1] - 1, 0)).getUTCDate();
-      d += prevMonthDays;
-    }
+    var y = p2[0] - p1[0], m = p2[1] - p1[1], d = p2[2] - p1[2];
+    if (d < 0) { m -= 1; d += new Date(Date.UTC(p2[0], p2[1] - 1, 0)).getUTCDate(); }
     if (m < 0) { y -= 1; m += 12; }
-    var totalDays = Math.floor((d2 - d1) / 86400000);
-    var totalMonths = y * 12 + m;
-    out.style.display = 'block';
-    out.style.background = '#EEFBF3';
-    out.style.borderColor = '#BCE5CD';
-    out.innerHTML = '<div style="font-size:13px;color:#12A150;font-weight:700;text-transform:uppercase;">Aapki Exact Age</div>'
-      + '<div style="font-size:24px;font-weight:800;color:#0B3D91;margin:4px 0 8px;">' + y + ' Years, ' + m + ' Months, ' + d + ' Days</div>'
+    var totalDays = Math.floor((d2 - d1) / 86400000), totalMonths = y * 12 + m;
+    out.style.display = 'block'; out.style.background = '#ECFDF5'; out.style.borderColor = '#6EE7B7';
+    out.innerHTML = '<div style="font-size:12px;color:#059669;font-weight:700;text-transform:uppercase;letter-spacing:.4px;">Aapki Exact Age (' + fmtIn(asEl.value).replace('Indian format: ', '') + ' ko)</div>'
+      + '<div style="font-size:26px;font-weight:800;color:#0B2D6B;margin:4px 0 8px;">' + y + ' Years, ' + m + ' Months, ' + d + ' Days</div>'
       + '<div style="font-size:13.5px;color:#475569;">Total Months: <strong>' + totalMonths.toLocaleString('en-IN') + '</strong> &middot; Total Days: <strong>' + totalDays.toLocaleString('en-IN') + '</strong></div>';
   }
   btn.addEventListener('click', calc);
   rst.addEventListener('click', function(){
-    dobEl.value = '';
-    asEl.value = '<?php echo esc_js($today); ?>';
+    dobEl.value = ''; dobIn.textContent = 'Format: DD/MM/YYYY';
+    asEl.value = '<?php echo esc_js($today); ?>'; asIn.textContent = fmtIn(asEl.value);
     out.style.display = 'none';
   });
 })();
@@ -378,7 +536,7 @@ add_shortcode('omnihub_age_calculator', function () {
 });
 
 /**
- * 6. Render clean Rank Math breadcrumbs at the top of single posts & category pages when enabled.
+ * 7. Render clean Rank Math breadcrumbs at the top of single posts when enabled.
  */
 add_filter('the_content', function ($content) {
     if (!is_singular('post') || !function_exists('rank_math_get_breadcrumbs') || !is_main_query() || !in_the_loop()) {
@@ -388,6 +546,5 @@ add_filter('the_content', function ($content) {
     if (!$bc) {
         return $content;
     }
-    return '<div class="ohd-breadcrumbs" style="font-size:13px;color:#5B6B7C;margin:0 0 12px;">' . $bc . '</div>' . $content;
+    return '<div class="ohd-breadcrumbs" style="font-size:13px;color:#64748B;margin:0 0 14px;">' . $bc . '</div>' . $content;
 }, 5);
-
