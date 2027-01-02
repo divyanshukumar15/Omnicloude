@@ -7,7 +7,7 @@
  *              zero-upload Photo & Signature KB Resizer, zero-login Saved Jobs & Deadline Tracker,
  *              interactive offline document checklist, Rank Math breadcrumbs, JobPosting JSON-LD,
  *              favicon.ico 301 fallback, and Kadence-compatible empty-category guidance.
- * Version:     1.6.0
+ * Version:     1.7.0
  * License:     Apache-2.0
  *
  * Install as a must-use plugin: copy to wp-content/mu-plugins/omnihub-brand-ux.php.
@@ -18,13 +18,15 @@ if (!defined('ABSPATH')) {
 }
 
 /**
- * 0. Security headers (HSTS, nosniff, Referrer-Policy) + force HTTPS on author profile URLs.
+ * 0. Security headers (HSTS, nosniff, Referrer-Policy, X-Frame-Options, Permissions-Policy) + force HTTPS on author profile URLs.
  */
 add_action('send_headers', function () {
     if (is_ssl() && !headers_sent()) {
         header('Strict-Transport-Security: max-age=31536000; includeSubDomains');
         header('X-Content-Type-Options: nosniff');
         header('Referrer-Policy: strict-origin-when-cross-origin');
+        header('X-Frame-Options: SAMEORIGIN');
+        header('Permissions-Policy: camera=(), microphone=(), geolocation=()');
     }
 });
 
@@ -684,7 +686,7 @@ add_filter('the_content', function ($content) {
  *    Automatically stops emitting the moment the last/interview date passes (100% policy-safe).
  */
 add_action('wp_head', function () {
-    if (is_front_page()) {
+    if (is_front_page() || (is_page() && !has_post_thumbnail())) {
         $icon = get_site_icon_url(512);
         if ($icon) {
             echo '<meta property="og:image" content="' . esc_url($icon) . '" />' . "\n";

@@ -62,6 +62,8 @@ export interface RequeueCandidateQuery {
    * When true, PENDING jobs whose attempts >= max_attempts (never claimable) are included too.
    */
   includeExhaustedPending?: boolean;
+  /** Optional ISO-8601 lower bound on updated_at (skips old archive jobs). */
+  sinceUpdatedAt?: string;
 }
 
 export interface RequeueForReparseInput {

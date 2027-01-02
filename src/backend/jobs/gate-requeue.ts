@@ -64,6 +64,8 @@ export interface RequeueGateStuckOptions {
   errorCodes?: readonly string[];
   /** Also pick up PENDING jobs whose attempts are already exhausted (no worker would ever claim them). */
   includeExhaustedPending?: boolean;
+  /** Optional ISO-8601 lower bound on updated_at so old archive jobs are skipped. */
+  sinceUpdatedAt?: string;
   correlationId?: string;
   actor?: string;
 }
@@ -119,6 +121,7 @@ export function requeueGateStuckJobs(
     errorMessagePatterns: [...DEFAULT_GATE_MESSAGE_PATTERNS],
     limit: options.limit ?? 500,
     includeExhaustedPending: options.includeExhaustedPending === true,
+    sinceUpdatedAt: options.sinceUpdatedAt,
   });
 
   const items: RequeueGateStuckItem[] = [];

@@ -790,6 +790,10 @@ export class SqliteProcessingJobRepository implements IProcessingJobRepository {
       }
       filters.push(`(${ors.join(' OR ')})`);
     }
+    if (input.sinceUpdatedAt) {
+      filters.push('updated_at >= ?');
+      params.push(input.sinceUpdatedAt);
+    }
 
     const stmt = this.db.prepare(
       `SELECT * FROM processing_jobs
