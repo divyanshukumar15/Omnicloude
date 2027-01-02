@@ -362,6 +362,25 @@ export class GateRules {
       warnings.push('LIGHT_GATE_NOTICE_DOCUMENT');
     }
 
+    // Light gate for genuine walk-in interview notices: these often specify vacancies and an
+    // interview date but omit online-application-only fields (start date, last date, age range,
+    // advt number, selection process). Organization, title, official PDF URL, freshness and
+    // evidence/hallucination checks remain strictly mandatory.
+    const looksLikeWalkIn =
+      !looksLikeNotice &&
+      (process.env.GATE_WALKIN_LIGHT || 'on') !== 'off' &&
+      !isMissing(f.recruitment_title) &&
+      /walk[\s\-]*in|साक्षात्कार/i.test(titleText);
+    if (looksLikeWalkIn) {
+      const reason = 'Walk-in interview notice; online-application field not present by design';
+      for (const k of ['advertisement_number', 'application_start_date', 'application_last_date', 'selection_process', 'age_min', 'age_max'] as const) {
+        if (isMissing((f as any)[k])) {
+          (f as any)[k] = { value: null, state: 'NOT_APPLICABLE', confidence: 0, evidence: null, notApplicableReason: reason };
+        }
+      }
+      warnings.push('LIGHT_GATE_WALKIN_DOCUMENT');
+    }
+
     // Freshness: never publish an advertisement whose last date has passed, or a notice tied to an old year.
     // GATE_FRESHNESS=off disables the wall-clock checks (the test runner sets it so fixed-date fixtures
     // do not start failing as the calendar moves on); GATE_REFERENCE_DATE=YYYY-MM-DD pins "today".
