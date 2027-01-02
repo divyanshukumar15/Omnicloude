@@ -3,6 +3,20 @@
 # Never prints secrets or API keys.
 set -euo pipefail
 
+echo "=== 0. VPS HEALTH, READY JSON & SECURITY UPDATES ==="
+uptime || true
+free -h | head -n 2 || true
+df -h / /var/lib/docker 2>/dev/null | head -n 3 || true
+systemctl --failed --no-pager --no-legend 2>/dev/null | head -n 10 || true
+if [ -x /usr/lib/update-notifier/apt-check ]; then
+  echo "APT_CHECK=$(/usr/lib/update-notifier/apt-check 2>&1 || true) (total;security)"
+fi
+echo "-- docker container --"
+docker ps --filter name=omnihub --format '{{.Names}} | {{.Image}} | {{.Status}}' || true
+echo "-- GET /api/ready exact body --"
+curl -sS -w "\n__READY_HTTP__=%{http_code} time=%{time_total}s\n" --max-time 15 http://127.0.0.1:3000/api/ready || true
+echo ""
+
 echo "=== 1. LIVE SOURCE HTTP/TLS/STRUCTURE PROBES (from VPS) ==="
 probe() {
   local id="$1"
@@ -78,10 +92,39 @@ for (const m of models) {
 '
 
 echo ""
-echo "=== 4. DB DIAGNOSTIC: OCR_LOW_QUALITY & BLOCKED RECRUITMENT TYPES ==="
+echo "=== 4. DB DIAGNOSTIC: PIPELINE FUNNEL, OCR & GATE BLOCKERS ==="
 docker exec omnihub node --input-type=module -e '
 import { DatabaseSync } from "node:sqlite";
 const db = new DatabaseSync("/app/data/govjobs.db", { readOnly: true });
+
+console.log("-- Pipeline totals --");
+for (const [label, sql] of [
+  ["sources", "SELECT COUNT(*) AS c FROM sources"],
+  ["sources_active", "SELECT COUNT(*) AS c FROM sources WHERE is_active = 1"],
+  ["source_documents", "SELECT COUNT(*) AS c FROM source_documents"],
+  ["documents", "SELECT COUNT(*) AS c FROM documents"],
+  ["recruitments", "SELECT COUNT(*) AS c FROM recruitments"],
+  ["publishing_records", "SELECT COUNT(*) AS c FROM publishing_records"],
+]) {
+  try { console.log(label, "=", db.prepare(sql).get().c); } catch (e) { console.log(label, "ERR:", e.message); }
+}
+
+console.log("-- documents by extraction_status --");
+for (const r of db.prepare("SELECT extraction_status, COUNT(*) AS cnt FROM documents GROUP BY extraction_status ORDER BY cnt DESC").all())
+  console.log(r.extraction_status, "|", r.cnt);
+
+console.log("-- publishing_records by status --");
+try {
+  for (const r of db.prepare("SELECT status, COUNT(*) AS cnt FROM publishing_records GROUP BY status ORDER BY cnt DESC").all())
+    console.log(r.status, "|", r.cnt);
+} catch (e) { console.log("pub_rec ERR:", e.message); }
+
+console.log("-- processing_jobs by status (top 10) --");
+try {
+  for (const r of db.prepare("SELECT stage, status, COUNT(*) AS cnt FROM processing_jobs GROUP BY stage, status ORDER BY cnt DESC LIMIT 12").all())
+    console.log(r.stage, "|", r.status, "|", r.cnt);
+} catch (e) { console.log("jobs ERR:", e.message); }
+
 console.log("-- OCR_LOW_QUALITY by source (top 15) --");
 for (const r of db.prepare(`
   SELECT sd.source_id, COUNT(*) AS cnt
@@ -91,30 +134,46 @@ for (const r of db.prepare(`
   GROUP BY sd.source_id ORDER BY cnt DESC LIMIT 15
 `).all()) console.log(r.source_id, "|", r.cnt);
 
-console.log("-- Latest OCR quality notes sample (8) --");
-for (const r of db.prepare(`
-  SELECT page_number, status, SUBSTR(COALESCE(quality_notes, ""), 1, 140) AS notes
-  FROM ocr_pages WHERE status = '\''OCR_LOW_QUALITY'\'' ORDER BY created_at DESC LIMIT 8
-`).all()) console.log(`p${r.page_number} | ${r.status} | ${r.notes}`);
+console.log("-- Latest ocr_page_cache status summary --");
+try {
+  for (const r of db.prepare("SELECT status, provider, model_version, COUNT(*) AS cnt FROM ocr_page_cache GROUP BY status, provider, model_version ORDER BY cnt DESC LIMIT 12").all())
+    console.log(r.status, "|", r.provider, "|", r.model_version, "|", r.cnt);
+} catch (e) { console.log("ocr_page_cache ERR:", e.message); }
 
-console.log("-- Recent gate blocked by source (top 15) --");
-for (const r of db.prepare(`
-  SELECT r.source_id, g.gate_state, COUNT(*) AS cnt
-  FROM recruitments r
-  JOIN (SELECT recruitment_id, gate_state, MAX(evaluated_at) AS mx FROM publishing_gate_results GROUP BY recruitment_id) g
-    ON g.recruitment_id = r.id
-  WHERE g.gate_state != '\''PUBLISH_READY'\''
-  GROUP BY r.source_id, g.gate_state ORDER BY cnt DESC LIMIT 15
-`).all()) console.log(r.source_id, "|", r.gate_state, "|", r.cnt);
+console.log("-- Latest publishing_gate_evaluations by state --");
+try {
+  for (const r of db.prepare(`
+    SELECT g.gate_state, COUNT(*) AS cnt
+    FROM recruitments r
+    JOIN (SELECT recruitment_id, gate_state, MAX(evaluated_at) AS mx FROM publishing_gate_evaluations GROUP BY recruitment_id) g
+      ON g.recruitment_id = r.id
+    GROUP BY g.gate_state ORDER BY cnt DESC
+  `).all()) console.log(r.gate_state, "|", r.cnt);
+} catch (e) { console.log("gate ERR:", e.message); }
 
-console.log("-- Recent blocked sample with notice_category / title (15) --");
-for (const r of db.prepare(`
-  SELECT r.source_id, g.gate_state, SUBSTR(COALESCE(r.recruitment_title,""),1,70) AS title, g.critical_failures_json
-  FROM recruitments r
-  JOIN (SELECT recruitment_id, gate_state, critical_failures_json, MAX(evaluated_at) AS mx FROM publishing_gate_results GROUP BY recruitment_id) g
-    ON g.recruitment_id = r.id
-  WHERE g.gate_state = '\''PUBLISH_BLOCKED'\''
-  ORDER BY g.mx DESC LIMIT 15
-`).all()) console.log(r.source_id, "|", r.title, "|", r.critical_failures_json);
+console.log("-- Top blocked critical failure codes --");
+try {
+  const counts = {};
+  for (const r of db.prepare(`
+    SELECT g.critical_failures_json
+    FROM (SELECT recruitment_id, gate_state, critical_failures_json, MAX(evaluated_at) AS mx FROM publishing_gate_evaluations GROUP BY recruitment_id) g
+    WHERE g.gate_state = '\''PUBLISH_BLOCKED'\''
+  `).all()) {
+    try {
+      const arr = JSON.parse(r.critical_failures_json || "[]");
+      for (const item of arr) {
+        const k = typeof item === "string" ? item : (item.code || item.rule || JSON.stringify(item).slice(0, 50));
+        counts[k] = (counts[k] || 0) + 1;
+      }
+    } catch {}
+  }
+  for (const [k, v] of Object.entries(counts).sort((a,b)=>b[1]-a[1]).slice(0, 15)) console.log(k, "|", v);
+} catch (e) { console.log("blocked_codes ERR:", e.message); }
+
+console.log("-- Unhealthy sources (consecutive_failures >= 3) --");
+try {
+  for (const r of db.prepare("SELECT source_id, consecutive_failures, last_status, next_eligible_at FROM source_health WHERE consecutive_failures >= 3 ORDER BY consecutive_failures DESC LIMIT 15").all())
+    console.log(r.source_id, "| fails=", r.consecutive_failures, "| last=", r.last_status, "| next=", r.next_eligible_at);
+} catch (e) { console.log("source_health ERR:", e.message); }
 '
 echo "DIAGNOSE: DONE"
