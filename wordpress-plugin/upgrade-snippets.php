@@ -228,7 +228,7 @@ add_action('wp_head', function(){ if(!is_singular('post')) return; ?>
 .ohd-tile{background:#FFFFFF;border:1px solid #E2E8F0;border-radius:12px;padding:12px 14px;min-width:0}
 .ohd-tile span{display:block;font-size:11.5px;color:#64748B;font-weight:700;text-transform:uppercase;letter-spacing:.35px}
 .ohd-tile b{display:block;font-size:15.5px;color:#0B2D6B;margin-top:4px;overflow-wrap:anywhere;line-height:1.3}
-.ohd-btns{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:14px 0 10px}
+.ohd-btns{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px;margin:14px 0 10px}
 .ohd-btn{display:flex;align-items:center;justify-content:center;min-height:48px;border-radius:10px;font-weight:700;font-size:15.5px;text-decoration:none!important;padding:0 16px;text-align:center;transition:transform .12s}
 .ohd-btn:hover{transform:translateY(-1px)}
 .ohd-btn-main{background:#059669;color:#FFFFFF!important;box-shadow:0 4px 14px rgba(5,150,105,.25)}
@@ -545,7 +545,7 @@ body.home .content-container.site-container{max-width:1200px!important;padding:0
 .oh6-mnote{padding:14px 16px;color:#475569;font-size:13px;line-height:1.5}
 .oh6-mnote b{display:block;color:#071936;margin-bottom:4px}.oh6-mnote p{margin:0}
 .oh6-mguide{background:#F8FAFC;border-top:1px solid #E2E8F0;padding:12px 16px;font-size:12.5px;color:#334155}
-.oh6-mguide b{display:block;color:#071936;margin-bottom:5px;font-size:12.5px}
+.oh6-mguide>b{display:block;color:#071936;margin-bottom:5px;font-size:12.5px}
 .oh6-mguide ol{margin:0;padding-left:18px;line-height:1.55}
 @media(max-width:767px){.oh6-modes{grid-template-columns:1fr}}
 .oh6-split,.oh6-split2{display:grid;grid-template-columns:1.25fr 1fr;gap:16px}
@@ -584,7 +584,7 @@ body.home .content-container.site-container{max-width:1200px!important;padding:0
 .oh6-tbtns{display:flex;flex-wrap:wrap;gap:8px}
 .oh6-tbtn-alt{background:#059669!important}
 .oh6-safe{margin-top:12px;background:#FFFBEB;border:1px solid #FCD34D;border-left:4px solid #D97706;border-radius:10px;padding:10px 12px;font-size:12.5px;color:#78350F;line-height:1.5}
-.oh6-safe b{display:block;color:#92400E;margin-bottom:4px}
+.oh6-safe>b{display:block;color:#92400E;margin-bottom:4px}
 .oh6-safe ul{margin:0;padding-left:18px}
 .oh6-safe code{background:rgba(255,255,255,.7);padding:0 4px;border-radius:4px;font-size:11.5px}
 .oh6-mnav{display:none}
