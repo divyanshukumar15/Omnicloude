@@ -60,6 +60,12 @@ export function detectNoticeKind(params: {
 export function cleanOcrText(raw: string | null | undefined): string {
   if (!raw) return '';
   const s = String(raw)
+    .replace(/[\u019f\u0275]/gi, 'ti')
+    .replace(/\ufb01/g, 'fi')
+    .replace(/\ufb02/g, 'fl')
+    .replace(/\ufb00/g, 'ff')
+    .replace(/\ufb03/g, 'ffi')
+    .replace(/\ufb04/g, 'ffl')
     .replace(/[|~^_`{}\[\]<>\\]+/g, ' ')
     .replace(/([.,;:\-])\1{2,}/g, '$1')
     .replace(/\s+/g, ' ')
