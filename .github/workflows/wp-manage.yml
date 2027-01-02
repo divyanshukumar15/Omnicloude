@@ -23,6 +23,7 @@ on:
           - fix-favicon
           - flush-cache
           - publish-2047
+          - seo-2027
 
 permissions:
   contents: read
@@ -51,14 +52,14 @@ jobs:
           fi
 
       - name: Stage plugin/snippet files
-        if: github.event.inputs.action == 'deploy-plugins' || github.event.inputs.action == 'upgrade-snippets' || github.event.inputs.action == 'fix-drafts' || github.event.inputs.action == 'audit-site-full' || github.event.inputs.action == 'fill-site-gaps'
+        if: github.event.inputs.action == 'deploy-plugins' || github.event.inputs.action == 'upgrade-snippets' || github.event.inputs.action == 'fix-drafts' || github.event.inputs.action == 'audit-site-full' || github.event.inputs.action == 'fill-site-gaps' || github.event.inputs.action == 'seo-2027'
         uses: appleboy/scp-action@v0.1.7
         with:
           host: ${{ secrets.WP_HOST }}
           username: ${{ secrets.WP_USER }}
           key: ${{ secrets.WP_SSH_KEY }}
           port: ${{ secrets.WP_PORT || 65002 }}
-          source: "wordpress-plugin/omnihub-govjobs-meta.php,wordpress-plugin/omnihub-brand-ux.php,wordpress-plugin/upgrade-snippets.php,wordpress-plugin/fix-drafts.php,wordpress-plugin/audit-site-full.php,wordpress-plugin/fill-site-gaps.php"
+          source: "wordpress-plugin/omnihub-govjobs-meta.php,wordpress-plugin/omnihub-brand-ux.php,wordpress-plugin/upgrade-snippets.php,wordpress-plugin/fix-drafts.php,wordpress-plugin/audit-site-full.php,wordpress-plugin/fill-site-gaps.php,wordpress-plugin/seo-2027-upgrade.php"
           target: ".omnihub-stage/"
           strip_components: 1
 
@@ -299,6 +300,17 @@ jobs:
               '
               command -v wp >/dev/null && wp cache flush || true
               command -v wp >/dev/null && wp litespeed-purge all 2>/dev/null || true
+            elif [ "$ACTION" = "seo-2027" ]; then
+              if [ ! -f "$HOME/.omnihub-stage/seo-2027-upgrade.php" ]; then
+                echo "::error::seo-2027-upgrade.php not staged"
+                exit 1
+              fi
+              php -l "$HOME/.omnihub-stage/seo-2027-upgrade.php"
+              wp eval-file "$HOME/.omnihub-stage/seo-2027-upgrade.php"
+              rm -rf "$HOME/.omnihub-stage"
+              command -v wp >/dev/null && wp cache flush || true
+              command -v wp >/dev/null && wp litespeed-purge all 2>/dev/null || true
+              echo "SEO_2027_WORKFLOW: OK"
             elif [ "$ACTION" = "flush-cache" ]; then
               command -v wp >/dev/null && wp cache flush || echo "wp-cli not found"
               command -v wp >/dev/null && wp litespeed-purge all 2>/dev/null || true
