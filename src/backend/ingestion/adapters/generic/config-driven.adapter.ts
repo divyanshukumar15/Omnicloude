@@ -44,6 +44,7 @@ const EMPTY_LISTING_MARKERS = [
   'no record found',
   'no records found',
   'no data found',
+  'archive careers',
 ];
 
 const ADVT_PATTERNS: RegExp[] = [
