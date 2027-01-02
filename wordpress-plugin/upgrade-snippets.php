@@ -240,7 +240,7 @@ add_shortcode('ohd_home', function(){
   $o.='<div class="oh6-pill"><i class="oh6-pulse"></i> Sabse Pehle, Official PDF Verified</div>';
   $o.='<h1>Sarkari Naukri, Result &amp; Answer Key &mdash; <span>Zero Clutter.</span></h1>';
   $o.='<p class="oh6-sub">Direct .gov.in &amp; .nic.in notification PDFs se verify kiye gaye updates &mdash; exact dates, honest closed tags aur zero clickbait.</p>';
-  $o.='<form role="search" action="'.esc_url(home_url('/')).'" class="oh6-search"><input name="s" aria-label="Search" placeholder="Search SSC, BPSC, Bihar, Result, Answer Key..."><button type="submit">Search</button></form>';
+  $o.='<form role="search" action="'.esc_url(home_url('/')).'" class="oh6-search"><input name="s" aria-label="Search" placeholder="Search SSC, Bihar, Result..."><button type="submit">Search</button></form>';
   $chips=array(array('Latest Jobs','latest-jobs'),array('Result','result'),array('Answer Key','answer-key'),array('Bihar Jobs','bihar-jobs'),array('SSC','staff-selection-commission'));
   $o.='<div class="oh6-chips">';
   foreach($chips as $c){ $t=get_category_by_slug($c[1]); if($t) $o.='<a href="'.esc_url(get_category_link($t)).'">'.esc_html($c[0]).' <span>'.(int)$t->count.'</span></a>'; }
@@ -288,7 +288,8 @@ add_shortcode('ohd_home', function(){
   $o.='<div class="oh6-board oh6-b-jobs oh6-mob-show" data-p="jobs"><div class="oh6-bh"><h2>Latest Jobs &amp; Walk-In</h2>'.($cl('latest-jobs')?'<a href="'.esc_url($cl('latest-jobs')).'">View all</a>':'').'</div><div class="oh6-bl">';
   if($active){ foreach(array_slice($active,0,6) as $p) $o.=$row($p,false); }
   else {
-    $o.='<div class="oh6-empty-col"><b>Nayi active bhartiyaan queue me hain</b><p>Sirf official PDF verify hone ke baad hi jobs yahan dikhti hain.</p>';
+    $o.='<div class="oh6-empty-col"><b>Nayi active bhartiyaan verify ho rahi hain</b><p>Sirf official .gov.in PDF verify hone ke baad hi jobs yahan dikhti hain.</p>';
+    $o.='<div class="oh6-mon"><span>BPSC</span><span>BSSC</span><span>CSBC</span><span>BTSC</span><span>District Courts</span><span>SSC</span></div>';
     if($cl('bihar-jobs')) $o.='<a href="'.esc_url($cl('bihar-jobs')).'">Bihar Updates Dekhein &rarr;</a>';
     $o.='</div>';
   }
@@ -307,7 +308,7 @@ add_shortcode('ohd_home', function(){
   $o.='<section class="oh6-sec oh6-split">';
   $o.='<div class="oh6-panel"><h3>Browse by State &amp; Board</h3><div class="oh6-bgrid">';
   $boards = array(
-    array('Bihar Jobs','bihar-jobs','#047857','BPSC · BSSC · Courts'),
+    array('Bihar Jobs','bihar-jobs','#047857','BPSC · Courts'),
     array('SSC Updates','staff-selection-commission','#1D4ED8','CGL · CHSL · GD'),
     array('Result Archive','result','#1D4ED8','Merit Lists'),
     array('Answer Keys','answer-key','#6D28D9','Response Sheets'),
@@ -430,6 +431,8 @@ body.home .content-container.site-container{max-width:1200px!important;padding:0
 .oh6-arr{color:#94A3B8;font-size:19px}
 .oh6-empty-col{padding:20px 16px;color:#475569;font-size:13.5px;line-height:1.55}
 .oh6-empty-col b{display:block;color:#071936;margin-bottom:5px}.oh6-empty-col p{margin:0 0 12px;color:#64748B}
+.oh6-mon{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 14px}
+.oh6-mon span{font-size:11.5px;font-weight:700;color:#047857;background:#ECFDF5;border:1px solid #A7F3D0;border-radius:999px;padding:3px 9px}
 .oh6-empty-col a{display:inline-block;padding:8px 13px;border-radius:8px;background:#ECFDF5;color:#047857!important;font-weight:700;text-decoration:none!important;font-size:12.5px;border:1px solid #A7F3D0}
 .oh6-split,.oh6-split2{display:grid;grid-template-columns:1.25fr 1fr;gap:16px}
 .oh6-panel{background:#FFFFFF;border:1px solid #E2E8F0;border-radius:16px;padding:20px;box-shadow:0 4px 14px rgba(7,25,54,.04)}

@@ -90,7 +90,7 @@ add_action('wp_head', function () {
     object-fit: contain;
     vertical-align: middle;
 }
-/* Remove empty Kadence banner on Age Calculator (#1936) so the tool sits right above the fold */
+/* Remove empty Kadence banner & outer white box on Age Calculator (#1936) */
 .page-id-1936 .entry-hero,
 .page-id-1936 .entry-header {
     display: none !important;
@@ -99,14 +99,23 @@ add_action('wp_head', function () {
     margin: 18px auto 40px !important;
     background: transparent !important;
 }
+.page-id-1936 .entry,
+.page-id-1936 .content-bg,
+.page-id-1936 .site-main,
+.page-id-1936 .content-wrap,
 .page-id-1936 .entry-content-wrap {
     background: transparent !important;
     box-shadow: none !important;
+    border: 0 !important;
     padding: 0 !important;
 }
-/* Remove lonely single-sided Previous post divider on single posts */
+.page-id-1936 .ohd-age-shell {
+    max-width: 1020px !important;
+}
+/* Remove lonely single-sided Previous post divider & empty entry-footer gap on single posts */
 .single-post .post-navigation,
-.single-post nav.navigation.post-navigation {
+.single-post nav.navigation.post-navigation,
+.single-post footer.entry-footer {
     display: none !important;
 }
 .omnihub-govjob-notification {
@@ -321,7 +330,7 @@ add_action('wp_footer', function () {
 <script>
 (function(){
   if (document.getElementById('ohd-v5-footer')) return;
-  var f = document.querySelector('#colophon, footer.site-footer, footer');
+  var f = document.getElementById('colophon') || document.querySelector('footer.site-footer, .site-footer');
   if (!f) return;
   var d = document.createElement('div');
   d.innerHTML = <?php echo wp_json_encode($html); ?>;
