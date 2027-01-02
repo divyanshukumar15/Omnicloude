@@ -6,7 +6,7 @@
  *              header logo guard, clean archive & post polish, interactive 2-column Age Calculator
  *              shortcode with DD/MM/YYYY readout, Rank Math breadcrumbs, favicon.ico 301 fallback,
  *              and Kadence-compatible empty-category guidance.
- * Version:     1.4.2
+ * Version:     1.5.0
  * License:     Apache-2.0
  *
  * Install as a must-use plugin: copy to wp-content/mu-plugins/omnihub-brand-ux.php.
@@ -129,10 +129,13 @@ add_action('wp_head', function () {
 .page-id-1936 .ohd-age-shell {
     max-width: 1020px !important;
 }
-/* Remove lonely single-sided Previous post divider & empty entry-footer gap on single posts */
+/* Remove lonely single-sided Previous post divider, empty entry-footer & duplicate Kadence Similar Posts */
 .single-post .post-navigation,
 .single-post nav.navigation.post-navigation,
-.single-post footer.entry-footer {
+.single-post footer.entry-footer,
+.single-post .entry-related,
+.single-post .entry-related-inner-content,
+.single-post .kadence-related-posts {
     display: none !important;
 }
 /* Fix Kadence 2:3/3:2 crop on 16:9 OmniHub Daily featured banners (mobile & desktop) */
@@ -655,3 +658,73 @@ add_filter('the_content', function ($content) {
     }
     return '<div class="ohd-breadcrumbs" style="font-size:13px;color:#64748B;margin:0 0 14px;">' . $bc . '</div>' . $content;
 }, 5);
+
+/**
+ * 8. Emit Google-for-Jobs JobPosting JSON-LD on ACTIVE future job/walk-in single posts only.
+ *    Automatically stops emitting the moment the last/interview date passes (100% policy-safe).
+ */
+add_action('wp_head', function () {
+    if (is_front_page()) {
+        $fid = get_queried_object_id();
+        if ($fid && get_post_meta($fid, 'rank_math_facebook_image', true)) {
+            return;
+        }
+        $icon = get_site_icon_url(512);
+        if ($icon) {
+            echo '<meta property="og:image" content="' . esc_url($icon) . '" />' . "\n";
+            echo '<meta name="twitter:image" content="' . esc_url($icon) . '" />' . "\n";
+        }
+        return;
+    }
+    if (!is_singular('post') || !function_exists('ohd_info')) {
+        return;
+    }
+    $pid = get_queried_object_id();
+    $post = get_post($pid);
+    if (!$post || $post->post_status !== 'publish') {
+        return;
+    }
+    // Skip if post body already carries a JobPosting script tag.
+    if (stripos($post->post_content, '"JobPosting"') !== false) {
+        return;
+    }
+    $i = ohd_info($pid);
+    if (!in_array($i['type'], array('job', 'walkin'), true) || !$i['active'] || empty($i['key'])) {
+        return;
+    }
+    $org = trim($i['org'] ?: $i['short']);
+    if (!$org || strcasecmp($org, 'Notice') === 0) {
+        return;
+    }
+    $desc = trim(wp_strip_all_tags($post->post_excerpt ?: wp_trim_words($post->post_content, 60, '...')));
+    $is_bihar = stripos($post->post_title . ' ' . $org, 'Bihar') !== false || stripos($post->post_title . ' ' . $org, 'Patna') !== false;
+    $schema = array(
+        '@context' => 'https://schema.org',
+        '@type' => 'JobPosting',
+        'title' => get_the_title($pid),
+        'description' => $desc,
+        'datePosted' => get_the_date('Y-m-d', $pid),
+        'validThrough' => $i['key'] . 'T23:59:59+05:30',
+        'employmentType' => $i['type'] === 'walkin' ? 'FULL_TIME' : 'FULL_TIME',
+        'hiringOrganization' => array(
+            '@type' => 'Organization',
+            'name' => $org,
+            'sameAs' => $i['site'] ?: home_url('/'),
+        ),
+        'jobLocation' => array(
+            '@type' => 'Place',
+            'address' => array(
+                '@type' => 'PostalAddress',
+                'addressRegion' => $is_bihar ? 'Bihar' : 'India',
+                'addressCountry' => 'IN',
+            ),
+        ),
+        'identifier' => array(
+            '@type' => 'PropertyValue',
+            'name' => $org,
+            'value' => $i['advt'] ?: ('omnihub-' . $pid),
+        ),
+        'directApply' => false,
+    );
+    echo '<script type="application/ld+json" id="ohd-jobposting">' . wp_json_encode($schema, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) . '</script>' . "\n";
+}, 40);
