@@ -136,5 +136,59 @@ test('extractOfflineApplicationDetails extracts mode, address, envelope, fee DD,
   assert.match(html, /Sample Institute, Patna 800014/);
 });
 
+test('normalizePdfText fixes ligatures/spacing and isValidAdvtNumber rejects bogus values', async () => {
+  const { normalizePdfText, isValidAdvtNumber, extractNoticeFacts } = await import('../../src/backend/wordpress/notice-insights.ts');
+  assert.equal(normalizePdfText('Compe\u019f\u019fve Examina\u0275on \ufb01nal \ufb02ow'), 'Competitive Examination final flow');
+  assert.equal(normalizePdfText('Walk - in:Interview:'), 'Walk-in Interview');
+  assert.equal(isValidAdvtNumber('2'), false);
+  assert.equal(isValidAdvtNumber('12'), false);
+  assert.equal(isValidAdvtNumber('Refer Official Notification'), false);
+  assert.equal(isValidAdvtNumber('N/A'), false);
+  assert.equal(isValidAdvtNumber('SCI/IGIMS/GO/116/2026'), true);
+  assert.equal(isValidAdvtNumber('07/2025'), true);
 
+  const wf = extractNoticeFacts('WALK_IN', 'Date of Walk-in: The interview has been fixed on 31.12.2026 at 2:00 PM at Director Chamber.');
+  assert.equal(wf.interviewDate, '31/12/2026');
+});
 
+test('WordPressRestClient pre-publish QA guard normalizes ligatures and blocks corrupted payloads', async () => {
+  const { WordPressRestClient } = await import('../../src/backend/wordpress/wordpress-client.ts');
+  const client = new WordPressRestClient({
+    baseUrl: 'http://127.0.0.1:9999',
+    username: 'u',
+    appPassword: 'p',
+    nodeEnv: 'test',
+  });
+  await assert.rejects(
+    () =>
+      client.createPost({
+        externalIdentityKey: 'omnihub-test-bad-title',
+        slug: 'omnihub-test-bad-title',
+        title: 'Untitled',
+        content: '<p>ok</p>',
+        status: 'draft',
+        sourceId: 'IN-TEST',
+        recruitmentId: 'rec-1',
+        canonicalSourceUrl: 'https://example.gov.in',
+        officialNotificationUrl: 'https://example.gov.in/n.pdf',
+        payloadHash: 'abc',
+      }),
+    /Pre-publish QA guard blocked invalid WordPress title/
+  );
+  await assert.rejects(
+    () =>
+      client.createPost({
+        externalIdentityKey: 'omnihub-test-bad-content',
+        slug: 'omnihub-test-bad-content',
+        title: 'Valid SSC Result 2027',
+        content: '<a href="PDF-url=1">Download</a>',
+        status: 'draft',
+        sourceId: 'IN-TEST',
+        recruitmentId: 'rec-2',
+        canonicalSourceUrl: 'https://example.gov.in',
+        officialNotificationUrl: 'https://example.gov.in/n.pdf',
+        payloadHash: 'def',
+      }),
+    /Pre-publish QA guard blocked corrupted WordPress content/
+  );
+});

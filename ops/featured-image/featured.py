@@ -175,6 +175,18 @@ def main():
             if p.get('featured_media'):
                 continue
             title = html.unescape(re.sub('<[^>]+>', '', p['title']['rendered'])).strip()
+            title = (
+                title.replace('\u019f', 'ti')
+                .replace('\u0275', 'ti')
+                .replace('\u019e', 'ti')
+                .replace('\ufb01', 'fi')
+                .replace('\ufb02', 'fl')
+                .replace('\ufb00', 'ff')
+                .replace('\ufb03', 'ffi')
+                .replace('\ufb04', 'ffl')
+                .replace('\ufffd', '')
+            )
+            title = re.sub(r'\s+', ' ', title).strip()
             badge = next((cat_badges[c] for c in p.get('categories', []) if c in cat_badges), 'LATEST UPDATE')
             img = render(title, badge, site_domain=site_domain)
             slug = re.sub('[^a-z0-9]+', '-', title.lower()).strip('-')[:60] or f'post-{p["id"]}'

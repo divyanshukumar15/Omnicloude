@@ -28,6 +28,7 @@ on:
           - upgrade-slugs-301
           - ping-indexnow
           - fix-live-2071-2075
+          - qa-sweep-wp
           - seo-2027
 
 permissions:
@@ -57,14 +58,14 @@ jobs:
           fi
 
       - name: Stage plugin/snippet files
-        if: github.event.inputs.action == 'deploy-plugins' || github.event.inputs.action == 'upgrade-snippets' || github.event.inputs.action == 'fix-drafts' || github.event.inputs.action == 'audit-site-full' || github.event.inputs.action == 'fill-site-gaps' || github.event.inputs.action == 'seo-2027' || github.event.inputs.action == 'update-2047' || github.event.inputs.action == 'ensure-tools-pages' || github.event.inputs.action == 'upgrade-slugs-301' || github.event.inputs.action == 'fix-live-2071-2075'
+        if: github.event.inputs.action == 'deploy-plugins' || github.event.inputs.action == 'upgrade-snippets' || github.event.inputs.action == 'fix-drafts' || github.event.inputs.action == 'audit-site-full' || github.event.inputs.action == 'fill-site-gaps' || github.event.inputs.action == 'seo-2027' || github.event.inputs.action == 'update-2047' || github.event.inputs.action == 'ensure-tools-pages' || github.event.inputs.action == 'upgrade-slugs-301' || github.event.inputs.action == 'fix-live-2071-2075' || github.event.inputs.action == 'qa-sweep-wp'
         uses: appleboy/scp-action@v0.1.7
         with:
           host: ${{ secrets.WP_HOST }}
           username: ${{ secrets.WP_USER }}
           key: ${{ secrets.WP_SSH_KEY }}
           port: ${{ secrets.WP_PORT || 65002 }}
-          source: "wordpress-plugin/omnihub-govjobs-meta.php,wordpress-plugin/omnihub-brand-ux.php,wordpress-plugin/upgrade-snippets.php,wordpress-plugin/fix-drafts.php,wordpress-plugin/audit-site-full.php,wordpress-plugin/fill-site-gaps.php,wordpress-plugin/seo-2027-upgrade.php,wordpress-plugin/update-2047-offline.php,wordpress-plugin/ensure-tools-pages.php,wordpress-plugin/seo-slugs-301.php,wordpress-plugin/fix-live-2071-2075.php"
+          source: "wordpress-plugin/omnihub-govjobs-meta.php,wordpress-plugin/omnihub-brand-ux.php,wordpress-plugin/upgrade-snippets.php,wordpress-plugin/fix-drafts.php,wordpress-plugin/audit-site-full.php,wordpress-plugin/fill-site-gaps.php,wordpress-plugin/seo-2027-upgrade.php,wordpress-plugin/update-2047-offline.php,wordpress-plugin/ensure-tools-pages.php,wordpress-plugin/seo-slugs-301.php,wordpress-plugin/fix-live-2071-2075.php,wordpress-plugin/qa-sweep-wp.php"
           target: ".omnihub-stage/"
           strip_components: 1
 
@@ -363,6 +364,17 @@ jobs:
               command -v wp >/dev/null && wp cache flush || true
               command -v wp >/dev/null && wp litespeed-purge all 2>/dev/null || true
               echo "FIX_LIVE_2071_2075_WORKFLOW: OK"
+            elif [ "$ACTION" = "qa-sweep-wp" ]; then
+              if [ ! -f "$HOME/.omnihub-stage/qa-sweep-wp.php" ]; then
+                echo "::error::qa-sweep-wp.php not staged"
+                exit 1
+              fi
+              php -l "$HOME/.omnihub-stage/qa-sweep-wp.php"
+              wp eval-file "$HOME/.omnihub-stage/qa-sweep-wp.php"
+              rm -rf "$HOME/.omnihub-stage"
+              command -v wp >/dev/null && wp cache flush || true
+              command -v wp >/dev/null && wp litespeed-purge all 2>/dev/null || true
+              echo "QA_SWEEP_WP_WORKFLOW: OK"
             elif [ "$ACTION" = "seo-2027" ]; then
               if [ ! -f "$HOME/.omnihub-stage/seo-2027-upgrade.php" ]; then
                 echo "::error::seo-2027-upgrade.php not staged"

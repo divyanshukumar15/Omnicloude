@@ -7,7 +7,7 @@
  *              zero-upload Photo & Signature KB Resizer, zero-login Saved Jobs & Deadline Tracker,
  *              interactive offline document checklist, Rank Math breadcrumbs, JobPosting + FAQPage JSON-LD,
  *              free IndexNow instant indexing ping, favicon.ico 301 fallback, and empty-category guidance.
- * Version:     1.8.0
+ * Version:     1.9.0
  * License:     Apache-2.0
  *
  * Install as a must-use plugin: copy to wp-content/mu-plugins/omnihub-brand-ux.php.
@@ -43,6 +43,39 @@ add_filter('get_the_author_meta', function ($value, $field) {
     }
     return $value;
 }, 10, 2);
+
+/**
+ * 0a. Defense-in-depth PDF ligature sanitizer (prevents stray Ɵ/ɵ/ﬁ/ﬂ/ﬀ/ﬃ/ﬄ in rendered titles or image alt text).
+ */
+if (!function_exists('omnihub_normalize_ligatures')) {
+    function omnihub_normalize_ligatures($s) {
+        if (!is_string($s) || $s === '') {
+            return $s;
+        }
+        return str_replace(
+            array("\u{019f}", "\u{0275}", "\u{019e}", "\u{fb01}", "\u{fb02}", "\u{fb00}", "\u{fb03}", "\u{fb04}", "\u{fffd}"),
+            array('ti', 'ti', 'ti', 'fi', 'fl', 'ff', 'ffi', 'ffl', ''),
+            $s
+        );
+    }
+}
+
+add_filter('wp_get_attachment_image_attributes', function ($attr) {
+    if (isset($attr['alt']) && is_string($attr['alt'])) {
+        $attr['alt'] = omnihub_normalize_ligatures($attr['alt']);
+    }
+    if (isset($attr['title']) && is_string($attr['title'])) {
+        $attr['title'] = omnihub_normalize_ligatures($attr['title']);
+    }
+    return $attr;
+}, 20);
+
+add_filter('the_title', function ($title) {
+    if (is_admin() || !is_string($title)) {
+        return $title;
+    }
+    return omnihub_normalize_ligatures($title);
+}, 20);
 
 /**
  * 0b. Crisp full-resolution 16:9 featured images (stops blurry 768px upscaling on 3x mobile screens).

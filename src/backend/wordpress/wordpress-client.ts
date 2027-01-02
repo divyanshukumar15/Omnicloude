@@ -4,6 +4,7 @@
  */
 
 import { logger } from '../config/logger.ts';
+import { normalizePdfLigatures, normalizePdfText } from './notice-insights.ts';
 import type {
   VerifiedWordPressPost,
   WordPressCategory,
@@ -526,7 +527,7 @@ export class WordPressRestClient {
       return {
         id,
         source_url: sourceUrl,
-        alt_text: input.altText,
+        alt_text: input.altText ? normalizePdfText(input.altText) : input.altText,
       };
     } catch (err) {
       if (err instanceof WordPressClientError && err.code === 'WP_MEDIA_UPLOAD_FAILED') {
@@ -807,10 +808,33 @@ export class WordPressRestClient {
   }
 
   private buildPostRequestBody(input: WordPressPostWriteInput): Record<string, unknown> {
+    const cleanTitle = normalizePdfText(input.title);
+    const cleanContent = normalizePdfLigatures(input.content);
+    const cleanExcerpt = normalizePdfText(input.excerpt ?? '');
+
+    if (
+      !cleanTitle ||
+      /^(?:untitled|null|undefined)$/i.test(cleanTitle) ||
+      /PDF-url=1|\[object Object\]|\bundefined\b|[\u019f\u0275\uFFFD]/i.test(cleanTitle)
+    ) {
+      throw new WordPressClientError(
+        'WP_PUBLISH_FAILED',
+        `Pre-publish QA guard blocked invalid WordPress title: "${cleanTitle}"`,
+        { retryable: false }
+      );
+    }
+    if (/PDF-url=1|\[object Object\]/.test(cleanContent)) {
+      throw new WordPressClientError(
+        'WP_PUBLISH_FAILED',
+        `Pre-publish QA guard blocked corrupted WordPress content for "${cleanTitle}"`,
+        { retryable: false }
+      );
+    }
+
     const body: Record<string, unknown> = {
-      title: input.title,
-      content: input.content,
-      excerpt: input.excerpt ?? '',
+      title: cleanTitle,
+      content: cleanContent,
+      excerpt: cleanExcerpt,
       status: input.status,
       slug: input.slug || input.externalIdentityKey,
       meta: {
