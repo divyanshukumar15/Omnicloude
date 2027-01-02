@@ -99,7 +99,7 @@ PHP;
 
 $snippet_9 = <<<'PHP'
 add_filter('the_content', function($html){
-  if (!is_singular('post') || !function_exists('ohd_info') || strpos($html,'omnihub-govjob-notification')===false || strpos($html,'ohd-hero-card')!==false) return $html;
+  if (!is_singular('post') || !function_exists('ohd_info') || (strpos($html,'omnihub-govjob-notification')===false && strpos($html,'omnihub-recruitment-post')===false) || strpos($html,'ohd-hero-card')!==false) return $html;
   $pid=get_the_ID(); $i=ohd_info($pid); $r=$i['rows'];
   $tx=function($k) use($r){ return isset($r[$k])?trim(html_entity_decode(wp_strip_all_tags($r[$k]))):''; };
   $bad=function($v){ return $v==='' || preg_match('/nahi|not specified|as per|nahin|spasht roop/i',$v); };
@@ -148,22 +148,45 @@ add_filter('the_content', function($html){
   $note='';
   if($i['cls']==='red') $note='<p class="ohd-warn">'.($i['type']==='walkin'?'&#9201; Interview date nikal chuki hai. Ye archived official record hai.':'&#9201; Last date nikal chuki hai. Ab is bharti me apply nahi ho sakta.').'</p>';
   elseif($i['key'] && $i['days']!==null && $i['days']>=0) $note='<p class="ohd-dl">'.esc_html(ucfirst($i['keylbl'])).': <b>'.esc_html(ohd_fmt($i['key'])).'</b> ('.($i['days']==0?'Aaj last din!':esc_html($i['days']).' din bache').')</p>';
+  $officialUrl = $i['pdf'] ?: ($i['apply'] ?: $i['site']);
+  $officialHost = $officialUrl ? preg_replace('/^www\./i', '', (string) parse_url($officialUrl, PHP_URL_HOST)) : '';
+  $isGovHost = (bool) preg_match('/\.(gov\.in|nic\.in|ac\.in|edu\.in|res\.in)$/i', $officialHost);
   $verifiedDate = '';
   if (preg_match('#Last verified:\s*</strong>\s*([^<]+)#i', $html, $vm)) $verifiedDate = trim(wp_strip_all_tags($vm[1]));
   if (!$verifiedDate) $verifiedDate = get_the_modified_date('d M Y') . ' (IST)';
   $metaLine = ($isClosed ? '&#9201; Archived Official Record' : '&#10003; Verified from Official Source')
+    . ($officialHost ? ' &middot; <span class="ohd-host'.($isGovHost?' gov':'').'">'.esc_html($officialHost).'</span>' : '')
     . ($i['org'] ? ' &middot; ' . esc_html($i['org']) : '')
     . ' &middot; Last verified: ' . esc_html($verifiedDate)
     . ($pages ? ' &middot; PDF p.' . esc_html(implode(', ', $pages)) : '');
   $ver='<div class="'.($isClosed?'ohd-vbar ohd-vbar--closed':'ohd-vbar').'">'.$metaLine.'</div>';
   $modeBox='';
   if(!$isClosed && !empty($i['mode'])){
-    if($i['mode']==='walkin') $modeBox='<p class="ohd-mode ohd-mode--off"><b>Offline / Walk-In Bharti:</b> Isme online form nahi hai. Neeche se PDF download karke original documents ke saath seedha interview venue par report karein.</p>';
+    if($i['mode']==='walkin') $modeBox='<p class="ohd-mode ohd-mode--off"><b>Offline / Walk-In Bharti:</b> Isme online form nahi hai. Neeche PDF se nikali gayi venue, DD aur documents checklist padh kar seedha interview par report karein.</p>';
     elseif($i['mode']==='offline') $modeBox='<p class="ohd-mode ohd-mode--off"><b>Offline Form (By Post / By Hand):</b> Official PDF se form print karke, documents attach karke notice me diye address par bhejein.</p>';
     else $modeBox='<p class="ohd-mode ohd-mode--on"><b>Online Form:</b> Neeche <b>Apply Online</b> button se official registration page kholein, form bharein aur fee/printout save rakhein.</p>';
   }
-  $hero='<div class="ohd-hero-card'.($isClosed?' ohd-hero-card--closed':'').'"><div class="ohd-badges">'.ohd_badges($i, !$isClosed).'</div>'.$note.$modeBox.$tilesHtml.'<div class="ohd-btns">'.$btn($b1,$isClosed?'ohd-btn-archived':'ohd-btn-main').$btn($b2,'ohd-btn-alt').'</div>'.$ver.'</div>';
-  $html=preg_replace('#(<article class="omnihub-govjob-notification"[^>]*>)#','$1'.str_replace('$','\$',$hero),$html,1);
+  $postUrl = get_permalink($pid);
+  $postTitle = get_the_title($pid);
+  $saveData = esc_attr(wp_json_encode(array(
+    'id' => $pid,
+    'title' => $postTitle,
+    'url' => $postUrl,
+    'status' => $i['status'],
+    'mode' => $i['mode_label'] ?: $i['label'],
+    'deadline' => $i['key'] ? ohd_fmt($i['key']) : '',
+    'pdf' => $i['pdf'],
+  ), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES));
+  $util = '<div class="ohd-util">'
+    . '<button type="button" class="ohd-ubtn ohd-save-btn" data-job="'.$saveData.'">&#9734; Save Job</button>'
+    . (($i['key'] && !$isClosed && ($i['days'] === null || $i['days'] >= 0))
+      ? '<button type="button" class="ohd-ubtn ohd-cal-btn" data-date="'.esc_attr($i['key']).'" data-title="'.esc_attr($postTitle).'" data-url="'.esc_attr($postUrl).'" data-lbl="'.esc_attr($i['keylbl'] ?: 'Deadline').'">&#128197; Remind Me (.ics)</button>'
+      : '')
+    . (in_array($i['type'], array('job','walkin'), true) ? '<a class="ohd-ubtn" href="'.esc_url(home_url('/age-calculator/')).'">&#9889; Check Age</a>' : '')
+    . '<a class="ohd-ubtn" href="'.esc_url(home_url('/saved-jobs/')).'">Saved List &#8594;</a>'
+    . '</div>';
+  $hero='<div class="ohd-hero-card'.($isClosed?' ohd-hero-card--closed':'').'"><div class="ohd-badges">'.ohd_badges($i, !$isClosed).'</div>'.$note.$modeBox.$tilesHtml.'<div class="ohd-btns">'.$btn($b1,$isClosed?'ohd-btn-archived':'ohd-btn-main').$btn($b2,'ohd-btn-alt').'</div>'.$util.$ver.'</div>';
+  $html=preg_replace('#(<article class="(?:omnihub-govjob-notification|omnihub-recruitment-post)"[^>]*>)#','$1'.str_replace('$','\$',$hero),$html,1);
   $html=preg_replace('#<tr>\s*<th>Official Notice Title</th>\s*<td>.*?</td>\s*</tr>#s','',$html);
   $html=preg_replace('#<td>\s*(Notice me (sankhya )?nahi di gayi|Not specified in (the )?(official )?notice)\s*</td>#i','<td class="ohd-na">Official PDF me spasht nahi diya gaya.</td>',$html);
   $lbl=array('result'=>'Check Result','answer'=>'Answer Key / Response Sheet','admit'=>'Download Admit Card','walkin'=>'','notice'=>'Official Link');
@@ -172,15 +195,20 @@ add_filter('the_content', function($html){
     $html=preg_replace('#<tr>\s*<th>Apply Online</th>.*?</tr>#s','',$html);
     $html=preg_replace('#<tr>\s*<th>Official Notification PDF</th>\s*<td>\s*<a([^>]*)>[^<]*</a>\s*</td>\s*</tr>#is','<tr><th>Archived Notification PDF</th><td><a class="omnihub-pdf-archived"$1>View Archived Notice (Closed)</a></td></tr>',$html);
   }
-  // Ensure Official Links table has a clean header row to match Source Verification table above it.
   $html=preg_replace('#(<table class="omnihub-links-table">\s*)(<tbody>)#i','$1<thead><tr><th>Link Type</th><th>Action</th></tr></thead>$2',$html,1);
-  $shareUrl = rawurlencode(get_permalink($pid));
-  $shareText = rawurlencode(get_the_title($pid) . ' — Official Verified Update on OmniHub Daily: ');
-  $html .= '<div class="ohd-share-bar"><span>Share with friends:</span>'
+  $shareUrl = rawurlencode($postUrl);
+  $shareText = rawurlencode($postTitle . ' — Official Verified Update on OmniHub Daily: ');
+  $html .= '<div class="ohd-share-bar"><span>Share:</span>'
     .'<a class="ohd-share-btn ohd-share-wa" href="https://wa.me/?text='.$shareText.$shareUrl.'" target="_blank" rel="noopener noreferrer">WhatsApp</a>'
     .'<a class="ohd-share-btn ohd-share-tg" href="https://t.me/share/url?url='.$shareUrl.'&text='.$shareText.'" target="_blank" rel="noopener noreferrer">Telegram</a>'
+    .'<button type="button" class="ohd-share-btn ohd-share-cp" data-copy="'.esc_attr($postUrl).'">Copy Link</button>'
+    .'<a class="ohd-share-btn ohd-share-rp" href="'.esc_url(home_url('/corrections/')).'">Report Broken Link</a>'
     .'</div>';
-  // Related Updates: CSS grid keeps pill aligned left cleanly even on long titles.
+  $html .= '<script>(function(){var K="ohd_saved_jobs_v1";function ld(){try{return JSON.parse(localStorage.getItem(K)||"[]")||[];}catch(e){return[];}}function sv(a){try{localStorage.setItem(K,JSON.stringify(a));}catch(e){}}'
+    .'var sb=document.querySelector(".ohd-save-btn");if(sb){var j=JSON.parse(sb.getAttribute("data-job"));function st(){var ok=ld().some(function(x){return String(x.id)===String(j.id);});sb.classList.toggle("is-saved",ok);sb.innerHTML=ok?"&#9733; Saved":"&#9734; Save Job";}st();sb.addEventListener("click",function(){var a=ld(),ok=a.some(function(x){return String(x.id)===String(j.id);});sv(ok?a.filter(function(x){return String(x.id)!==String(j.id);}):[j].concat(a));st();});}'
+    .'var cb=document.querySelector(".ohd-cal-btn");if(cb){cb.addEventListener("click",function(){var d=cb.getAttribute("data-date").replace(/-/g,"");var t=cb.getAttribute("data-title").replace(/[,;\\n]/g," ");var u=cb.getAttribute("data-url");var lbl=cb.getAttribute("data-lbl");var dt=new Date(cb.getAttribute("data-date")+"T00:00:00Z");dt.setUTCDate(dt.getUTCDate()+1);var d2=dt.toISOString().slice(0,10).replace(/-/g,"");var ics=["BEGIN:VCALENDAR","VERSION:2.0","PRODID:-//OmniHub Daily//Deadline Reminder//EN","BEGIN:VEVENT","UID:ohd-"+d+"@omnihubdaily.com","DTSTART;VALUE=DATE:"+d,"DTEND;VALUE=DATE:"+d2,"SUMMARY:"+lbl+": "+t,"DESCRIPTION:Verified link: "+u,"BEGIN:VALARM","TRIGGER:-P1D","ACTION:DISPLAY","DESCRIPTION:Tomorrow: "+t,"END:VALARM","END:VEVENT","END:VCALENDAR"].join("\\r\\n");var bl=new Blob([ics],{type:"text/calendar"});var a=document.createElement("a");a.href=URL.createObjectURL(bl);a.download="omnihub-deadline-"+d+".ics";document.body.appendChild(a);a.click();setTimeout(function(){URL.revokeObjectURL(a.href);a.remove();},500);});}'
+    .'var cp=document.querySelector(".ohd-share-cp");if(cp){cp.addEventListener("click",function(){var u=cp.getAttribute("data-copy");if(navigator.clipboard){navigator.clipboard.writeText(u).then(function(){cp.textContent="Copied!";setTimeout(function(){cp.textContent="Copy Link";},1800);});}});}'
+    .'})();</script>';
   $cand=get_posts(array('post_type'=>'post','post_status'=>'publish','numberposts'=>40,'exclude'=>array($pid)));
   usort($cand,function($a,$b) use($i){ $sa=(ohd_info($a->ID)['short']===$i['short']?2:0)+(ohd_info($a->ID)['type']===$i['type']?1:0); $sb=(ohd_info($b->ID)['short']===$i['short']?2:0)+(ohd_info($b->ID)['type']===$i['type']?1:0); return $sb<=>$sa ?: strcmp($b->post_date,$a->post_date); });
   if($cand){ $li=''; foreach(array_slice($cand,0,5) as $p){ $pi=ohd_info($p->ID); $li.='<li><a href="'.esc_url(get_permalink($p)).'"><span class="ohb ohb-type">'.esc_html($pi['label']).'</span><span class="ohd-rt">'.esc_html(get_the_title($p)).'</span></a></li>'; }
@@ -200,14 +228,21 @@ add_action('wp_head', function(){ if(!is_singular('post')) return; ?>
 .ohd-tile{background:#FFFFFF;border:1px solid #E2E8F0;border-radius:12px;padding:12px 14px;min-width:0}
 .ohd-tile span{display:block;font-size:11.5px;color:#64748B;font-weight:700;text-transform:uppercase;letter-spacing:.35px}
 .ohd-tile b{display:block;font-size:15.5px;color:#0B2D6B;margin-top:4px;overflow-wrap:anywhere;line-height:1.3}
-.ohd-btns{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:14px 0}
+.ohd-btns{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:14px 0 10px}
 .ohd-btn{display:flex;align-items:center;justify-content:center;min-height:48px;border-radius:10px;font-weight:700;font-size:15.5px;text-decoration:none!important;padding:0 16px;text-align:center;transition:transform .12s}
 .ohd-btn:hover{transform:translateY(-1px)}
 .ohd-btn-main{background:#059669;color:#FFFFFF!important;box-shadow:0 4px 14px rgba(5,150,105,.25)}
 .ohd-btn-archived{background:#475569;color:#FFFFFF!important}
 .ohd-btn-alt{background:#FFFFFF;color:#0B2D6B!important;border:1.5px solid #0B2D6B}
+.ohd-util{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 12px}
+.ohd-ubtn{display:inline-flex;align-items:center;gap:5px;padding:7px 12px;border-radius:999px;background:#F1F5F9;border:1px solid #CBD5E1;color:#071936!important;font-size:12.5px;font-weight:700;text-decoration:none!important;cursor:pointer;line-height:1}
+.ohd-ubtn:hover{background:#E2E8F0}
+.ohd-ubtn.is-saved{background:#FEF3C7;border-color:#F59E0B;color:#92400E!important}
+.ohd-host{background:#FFFFFF;border:1px solid #A7F3D0;padding:1px 7px;border-radius:999px;font-size:12px;color:#065F46}
+.ohd-host.gov{background:#065F46;color:#FFFFFF;border-color:#065F46}
 .ohd-vbar{background:#ECFDF5;color:#065F46;border:1px solid #A7F3D0;border-radius:10px;padding:9px 12px;font-size:13px;font-weight:600;line-height:1.45}
 .ohd-vbar--closed{background:#FFFBEB;color:#92400E;border-color:#FCD34D}
+.ohd-share-cp{background:#071936;border:0;cursor:pointer}.ohd-share-rp{background:#475569;font-size:12.5px}
 .omnihub-govjob-notification .omnihub-verified-box,.omnihub-govjob-notification .omnihub-quick-dates,.omnihub-govjob-notification .omnihub-applications-closed{display:none!important}
 .single-post #comments,.single-post .comments-area,.single-post .article-post-thumbnail,.single-post .entry-related,.single-post .yarpp,.single-post .yarpp-related{display:none!important}
 .ohd-na{color:#64748B;font-style:italic}
@@ -243,7 +278,8 @@ add_shortcode('ohd_home', function(){
     if (in_array($i['type'],array('job','walkin'),true) && $i['key']) $sub = esc_html($i['keylbl']) . ': <b>'.esc_html(ohd_fmt($i['key'])).'</b>';
     $badgeBg = ($i['cls']==='green') ? '#ECFDF5' : (($i['cls']==='orange') ? '#FFF7ED' : (($i['cls']==='red') ? '#FEE2E2' : (($i['cls']==='gray') ? '#F1F5F9' : '#EFF6FF')));
     $badgeInk = ($i['cls']==='green') ? '#047857' : (($i['cls']==='orange') ? '#C2410C' : (($i['cls']==='red') ? '#991B1B' : (($i['cls']==='gray') ? '#475569' : '#1D4ED8')));
-    return '<a class="oh6-row" href="'.$u.'"><span class="oh6-rt"><b>'.esc_html(get_the_title($p)).'</b><small><em style="background:'.$badgeBg.';color:'.$badgeInk.'">'.esc_html($i['status']).'</em> '.$sub.'</small></span><span class="oh6-arr">&rsaquo;</span></a>';
+    $dmode = !empty($i['mode']) ? ($i['mode']==='online'?'online':'offline') : $i['type'];
+    return '<a class="oh6-row" data-type="'.esc_attr($i['type']).'" data-mode="'.esc_attr($dmode).'" href="'.$u.'"><span class="oh6-rt"><b>'.esc_html(get_the_title($p)).'</b><small><em style="background:'.$badgeBg.';color:'.$badgeInk.'">'.esc_html($i['status']).'</em> '.$sub.'</small></span><span class="oh6-arr">&rsaquo;</span></a>';
   };
 
   $all_latest = array_slice($all, 0, 4);
@@ -253,14 +289,16 @@ add_shortcode('ohd_home', function(){
 
   // 1. Split Hero Command Mesh + Real DB-Computed Live KPI Card
   $o.='<section class="oh6-hero"><div class="oh6-hl">';
-  $o.='<div class="oh6-pill"><i class="oh6-pulse"></i> Sabse Pehle, Official PDF Verified</div>';
+  $o.='<div class="oh6-pill"><i class="oh6-pulse"></i> Sabse Pehle, Official PDF Verified &middot; Zero Ads &amp; Popups</div>';
   $o.='<h1>Sarkari Naukri, Result &amp; Answer Key &mdash; <span>Zero Clutter.</span></h1>';
-  $o.='<p class="oh6-sub">Direct .gov.in &amp; .nic.in notification PDFs se verify kiye gaye updates &mdash; exact dates, honest closed tags aur zero clickbait.</p>';
+  $o.='<p class="oh6-sub">Direct .gov.in &amp; .nic.in notification PDFs se verify kiye gaye updates &mdash; exact dates, honest closed tags, PDF checklist aur zero clickbait.</p>';
   $o.='<form role="search" action="'.esc_url(home_url('/')).'" class="oh6-search"><input name="s" aria-label="Search" placeholder="Search SSC, Bihar, Result..."><button type="submit">Search</button></form>';
   $chips=array(array('Latest Jobs','latest-jobs'),array('Result','result'),array('Answer Key','answer-key'),array('Bihar Jobs','bihar-jobs'),array('SSC','staff-selection-commission'));
   $o.='<div class="oh6-chips">';
   foreach($chips as $c){ $t=get_category_by_slug($c[1]); if($t) $o.='<a href="'.esc_url(get_category_link($t)).'">'.esc_html($c[0]).' <span>'.(int)$t->count.'</span></a>'; }
-  if($agePg) $o.='<a class="oh6-chip-alt" href="'.esc_url(get_permalink($agePg)).'">&#9889; Age Calculator</a>';
+  if($agePg) $o.='<a class="oh6-chip-alt" href="'.esc_url(get_permalink($agePg)).'">&#9889; Age Calc</a>';
+  $o.='<a class="oh6-chip-alt" href="'.esc_url(home_url('/photo-resizer/')).'">&#128247; Photo Resizer</a>';
+  $o.='<a href="'.esc_url(home_url('/saved-jobs/')).'" id="oh6-saved-chip">&#9733; Saved <span id="oh6-saved-cnt">0</span></a>';
   $o.='</div></div>';
   // Live KPI Box (100% real counts!)
   $o.='<aside class="oh6-kpi"><div class="oh6-kh"><span>TODAY ON OMNIHUB</span><b>&#9679; Verified</b></div><div class="oh6-kg">'
@@ -292,8 +330,18 @@ add_shortcode('ohd_home', function(){
     $o.='</section>';
   }
 
-  // 4. Signature 3-Column Instant-Scan Board (Desktop) + Interactive 3-Tab Switcher (Mobile!)
+  // 4. Signature 3-Column Instant-Scan Board (Desktop) + Instant Filter + Interactive 3-Tab Switcher (Mobile!)
   $o.='<section class="oh6-sec">';
+  $o.='<div class="oh6-filter" role="search" aria-label="Quick filter">'
+    .'<div class="oh6-fpills">'
+    .'<button type="button" class="on" data-f="all">All</button>'
+    .'<button type="button" data-f="online">Online Form</button>'
+    .'<button type="button" data-f="offline">Offline / Walk-In</button>'
+    .'<button type="button" data-f="result">Result</button>'
+    .'<button type="button" data-f="answer">Answer Key</button>'
+    .'</div>'
+    .'<input type="search" id="oh6-qfilter" placeholder="Instant filter (e.g. IGIMS, SSC, Patna)...">'
+    .'</div>';
   $o.='<div class="oh6-mtabs" role="tablist">'
     .'<button type="button" class="on" data-t="jobs" style="--tc:#047857">Latest Jobs ('.count($active).')</button>'
     .'<button type="button" data-t="res" style="--tc:#1D4ED8">Result ('.count($by['result']).')</button>'
@@ -371,18 +419,23 @@ add_shortcode('ohd_home', function(){
   }
   $o.='</div>';
 
-  $o.='<div class="oh6-tool"><div><em>FREE STUDENT TOOL &middot; LIVE</em><h3>Sarkari Exam Age Calculator</h3><p>Cut-off date par apni exact umar (Saal, Mahine, Din) check karein &mdash; Indian DD/MM/YYYY format aur OBC/SC/ST relaxation guide ke saath.</p></div>'
-    .($agePg?'<a class="oh6-tbtn" href="'.esc_url(get_permalink($agePg)).'">Open Calculator &rarr;</a>':'')
-    .'<small class="oh6-next">Next tool: Photo / Signature Resizer (Coming soon)</small></div>';
+  $o.='<div class="oh6-tool"><div><em>FREE STUDENT TOOLS &middot; 100% PRIVATE</em><h3>Age Calc + Photo &amp; Sig Resizer</h3><p>Cut-off date par apni exact umar check karein aur SSC/BPSC/RRB form ke liye photo &amp; signature KB resize karein &mdash; bina ads, bina upload, bina login.</p></div>'
+    .'<div class="oh6-tbtns">'
+    .($agePg?'<a class="oh6-tbtn" href="'.esc_url(get_permalink($agePg)).'">Age Calculator &rarr;</a>':'')
+    .'<a class="oh6-tbtn oh6-tbtn-alt" href="'.esc_url(home_url('/photo-resizer/')).'">Photo &amp; Sig Resizer &rarr;</a>'
+    .'</div>'
+    .'<small class="oh6-next">&#128274; Zero server upload &middot; Saved Jobs Tracker also live</small></div>';
   $o.='</section>';
 
-  // 6. 3-Step Verification Promise + Collapsible SEO FAQ Accordion
+  // 6. 3-Step Verification Promise + Fake Job Alert Safety Guide + Collapsible SEO FAQ Accordion
   $o.='<section class="oh6-sec oh6-split2">';
   $o.='<div class="oh6-panel"><h3>How OmniHub Daily Verifies Every Post</h3><div class="oh6-steps">'
     .'<div><em>STEP 01</em><b>Official Fetch</b><small>Direct .gov.in aur .nic.in portal se PDF pickup</small></div>'
     .'<div><em>STEP 02</em><b>Strict Quality Gate</b><small>Org, Advt No. ya Date missing ho to auto-block</small></div>'
     .'<div><em>STEP 03</em><b>Honest Status</b><small>Date nikalte hi clear CLOSED / EXPIRED badge</small></div>'
-    .'</div><div class="oh6-vlinks">'
+    .'</div>'
+    .'<div class="oh6-safe"><b>&#128737; Fake Job Alert se kaise bachein?</b><ul><li>Hamesha official domain (<code>.gov.in</code> / <code>.nic.in</code>) aur Advt No. verify karein.</li><li>Personal UPI, OTP ya WhatsApp link par kabhi fee na bhejein.</li><li>Fraud hone par turant <b>1930</b> dial karein ya <b>cybercrime.gov.in</b> par report karein.</li></ul></div>'
+    .'<div class="oh6-vlinks">'
     .($edPg?'<a href="'.esc_url(get_permalink($edPg)).'">Editorial Policy</a>':'')
     .($corPg?'<a class="alt" href="'.esc_url(get_permalink($corPg)).'">Report an Error</a>':'')
     .'</div></div>';
@@ -390,6 +443,7 @@ add_shortcode('ohd_home', function(){
   $faqs = array(
     array('Kya OmniHub Daily par sabhi updates official PDF se verified hote hain?', 'Haan. Har recruitment, result aur answer key direct issuing department ke .gov.in ya .nic.in notification PDF se match karke hi publish hoti hai — exact verification date aur direct PDF link ke saath.'),
     array('Expired ya closed form kaise pehchanein?', 'Date nikalte hi notice par clear CLOSED / EXPIRED badge lag jata hai — kabhi misleading active Apply Now button nahi dikhaya jata.'),
+    array('Kya Photo Resizer aur Saved Jobs safe hain?', 'Haan. Dono 100% aapke phone/browser mein local chalte hain — koi login nahi, koi photo upload nahi, aur zero ads.'),
     array('Kya OmniHub Daily sarkari website hai?', 'Nahi. Yeh ek independent informational portal hai jo official government PDFs ko students ke liye saaf aur aasaan bhasha mein organize karta hai.'),
   );
   $o.='<div class="oh6-panel"><h3>Frequently Asked Questions</h3><div class="oh6-faqs">';
@@ -399,13 +453,19 @@ add_shortcode('ohd_home', function(){
   $o.='</div></div></section>';
 
   // 7. Mobile App-Style Bottom Tab Bar
-  $nav=array(array('Home',home_url('/'),true),array('Result',$cl('result'),false),array('Keys',$cl('answer-key'),false),array('Bihar',$cl('bihar-jobs'),false),array('Age Calc',$agePg?get_permalink($agePg):'',false));
+  $nav=array(array('Home',home_url('/'),true),array('Result',$cl('result'),false),array('Keys',$cl('answer-key'),false),array('Tools',home_url('/photo-resizer/'),false),array('Saved',home_url('/saved-jobs/'),false));
   $o.='<nav class="oh6-mnav" aria-label="Quick">';
   foreach($nav as $n) if($n[1]) $o.='<a href="'.esc_url($n[1]).'"'.($n[2]?' class="on"':'').'>'.esc_html($n[0]).'</a>';
   $o.='</nav>';
 
-  // Tiny zero-dependency tab switcher for mobile boards
-  $o.='<script>(function(){var bs=document.querySelectorAll(".oh6-mtabs button");var ps=document.querySelectorAll(".oh6-board[data-p]");if(!bs.length)return;bs.forEach(function(b){b.addEventListener("click",function(){var t=b.getAttribute("data-t");bs.forEach(function(x){x.classList.toggle("on",x===b);});ps.forEach(function(p){p.classList.toggle("oh6-mob-show",p.getAttribute("data-p")===t);});});});})();</script>';
+  // Zero-dependency JS: mobile tabs + instant filter + saved jobs count badge
+  $o.='<script>(function(){var bs=document.querySelectorAll(".oh6-mtabs button");var ps=document.querySelectorAll(".oh6-board[data-p]");bs.forEach(function(b){b.addEventListener("click",function(){var t=b.getAttribute("data-t");bs.forEach(function(x){x.classList.toggle("on",x===b);});ps.forEach(function(p){p.classList.toggle("oh6-mob-show",p.getAttribute("data-p")===t);});});});'
+    .'var fp=document.querySelectorAll(".oh6-fpills button"),qf=document.getElementById("oh6-qfilter"),rows=document.querySelectorAll(".oh6-row[data-type]"),mode="all";'
+    .'function applyF(){var q=(qf?qf.value:"").trim().toLowerCase();rows.forEach(function(r){var okM=(mode==="all")||(r.getAttribute("data-mode")===mode)||(r.getAttribute("data-type")===mode);var okQ=!q||r.textContent.toLowerCase().indexOf(q)!==-1;r.style.display=(okM&&okQ)?"":"none";});}'
+    .'fp.forEach(function(b){b.addEventListener("click",function(){mode=b.getAttribute("data-f");fp.forEach(function(x){x.classList.toggle("on",x===b);});applyF();});});'
+    .'if(qf)qf.addEventListener("input",applyF);'
+    .'try{var sc=document.getElementById("oh6-saved-cnt");if(sc){var arr=JSON.parse(localStorage.getItem("ohd_saved_jobs_v1")||"[]")||[];sc.textContent=arr.length;}}catch(e){}'
+    .'})();</script>';
 
   // FAQPage JSON-LD for Google rich results
   $ld = array('@context'=>'https://schema.org','@type'=>'FAQPage','mainEntity'=>array());
@@ -516,8 +576,19 @@ body.home .content-container.site-container{max-width:1200px!important;padding:0
 .oh6-faqs details[open]{background:#FFFFFF}
 .oh6-faqs summary{font-size:13px;font-weight:700;color:#071936;cursor:pointer}
 .oh6-faqs p{font-size:12.5px;color:#475569;margin:6px 0 0;line-height:1.5}
+.oh6-filter{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px;background:#FFFFFF;border:1px solid #E2E8F0;border-radius:14px;padding:10px 12px;margin-bottom:12px;box-shadow:0 3px 10px rgba(7,25,54,.04)}
+.oh6-fpills{display:flex;flex-wrap:wrap;gap:6px}
+.oh6-fpills button{padding:6px 12px;border-radius:999px;border:1.5px solid #CBD5E1;background:#F8FAFC;color:#334155;font-size:12px;font-weight:700;cursor:pointer}
+.oh6-fpills button.on{background:#071936;border-color:#071936;color:#FFFFFF}
+#oh6-qfilter{min-width:210px;flex:1;max-width:300px;padding:7px 12px!important;border:1.5px solid #CBD5E1!important;border-radius:999px!important;font-size:13px!important;color:#0F172A;background:#F8FAFC}
+.oh6-tbtns{display:flex;flex-wrap:wrap;gap:8px}
+.oh6-tbtn-alt{background:#059669!important}
+.oh6-safe{margin-top:12px;background:#FFFBEB;border:1px solid #FCD34D;border-left:4px solid #D97706;border-radius:10px;padding:10px 12px;font-size:12.5px;color:#78350F;line-height:1.5}
+.oh6-safe b{display:block;color:#92400E;margin-bottom:4px}
+.oh6-safe ul{margin:0;padding-left:18px}
+.oh6-safe code{background:rgba(255,255,255,.7);padding:0 4px;border-radius:4px;font-size:11.5px}
 .oh6-mnav{display:none}
-@media(max-width:960px){.oh6-hero{grid-template-columns:1fr}.oh6-spot{grid-template-columns:repeat(2,1fr)}.oh6-split,.oh6-split2{grid-template-columns:1fr}.oh6-bgrid,.oh6-steps{grid-template-columns:repeat(2,1fr)}}
+@media(max-width:960px){.oh6-hero{grid-template-columns:1fr}.oh6-spot{grid-template-columns:repeat(2,1fr)}.oh6-split,.oh6-split2{grid-template-columns:1fr}.oh6-bgrid,.oh6-steps{grid-template-columns:repeat(2,1fr)}#oh6-qfilter{max-width:none;width:100%}}
 @media(max-width:767px){
   .oh6-mtabs{display:grid}
   .oh6-boards{grid-template-columns:1fr}

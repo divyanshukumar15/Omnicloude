@@ -113,10 +113,10 @@ console.log("-- documents by extraction_status --");
 for (const r of db.prepare("SELECT extraction_status, COUNT(*) AS cnt FROM documents GROUP BY extraction_status ORDER BY cnt DESC").all())
   console.log(r.extraction_status, "|", r.cnt);
 
-console.log("-- publishing_records by status --");
+console.log("-- publishing_records by publish_status --");
 try {
-  for (const r of db.prepare("SELECT status, COUNT(*) AS cnt FROM publishing_records GROUP BY status ORDER BY cnt DESC").all())
-    console.log(r.status, "|", r.cnt);
+  for (const r of db.prepare("SELECT publish_status, COUNT(*) AS cnt FROM publishing_records GROUP BY publish_status ORDER BY cnt DESC").all())
+    console.log(r.publish_status, "|", r.cnt);
 } catch (e) { console.log("pub_rec ERR:", e.message); }
 
 console.log("-- processing_jobs by status (top 10) --");
@@ -172,8 +172,8 @@ try {
 
 console.log("-- Unhealthy sources (consecutive_failures >= 3) --");
 try {
-  for (const r of db.prepare("SELECT source_id, consecutive_failures, last_status, next_eligible_at FROM source_health WHERE consecutive_failures >= 3 ORDER BY consecutive_failures DESC LIMIT 15").all())
-    console.log(r.source_id, "| fails=", r.consecutive_failures, "| last=", r.last_status, "| next=", r.next_eligible_at);
+  for (const r of db.prepare("SELECT source_id, consecutive_failures, status, last_http_status, backoff_until FROM source_health WHERE consecutive_failures >= 3 ORDER BY consecutive_failures DESC LIMIT 15").all())
+    console.log(r.source_id, "| fails=", r.consecutive_failures, "| status=", r.status, "| http=", r.last_http_status, "| backoff=", r.backoff_until);
 } catch (e) { console.log("source_health ERR:", e.message); }
 '
 echo "DIAGNOSE: DONE"

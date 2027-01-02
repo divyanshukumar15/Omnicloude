@@ -26,7 +26,7 @@ $pdf = 'https://www.igims.org/resources/uploads/TenderManagement/179854012592.pd
 $site = 'https://www.igims.org';
 
 $content = <<<HTML
-<article class="omnihub-recruitment-post" data-recruitment-id="rec-6e8bfbd40d1745c08428213d">
+<article class="omnihub-govjob-notification" data-recruitment-id="rec-6e8bfbd40d1745c08428213d">
 <div class="omnihub-verified-box" style="box-sizing:border-box;max-width:100%;margin:0 0 16px;padding:12px 14px;border-radius:8px;font-size:15px;line-height:1.5;overflow-wrap:anywhere;word-break:break-word;border:2px solid #1a7f37;background:#f0fff4;color:#1f2328;">
 <p style="margin:0 0 8px;font-weight:700;color:#1a7f37;">&#10004; Official source se verified <span style="font-weight:400;">(Verified from official source)</span></p>
 <p style="margin:0 0 4px;"><strong>Source:</strong> Indira Gandhi Institute of Medical Sciences (IGIMS), Patna — Letter No. SCI/IGIMS/GO/116/2026</p>
