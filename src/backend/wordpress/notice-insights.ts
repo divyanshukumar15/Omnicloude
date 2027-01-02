@@ -121,6 +121,11 @@ export interface NoticeFacts {
   interviewDate?: string;
   reportingTime?: string;
   venue?: string;
+  submissionMode?: string;
+  submissionAddress?: string;
+  envelopeSubject?: string;
+  requiredDocuments?: string[];
+  offlineFeeMode?: string;
   examDates?: string[];
   noticeDate?: string;
 }
@@ -135,6 +140,69 @@ const NEXT_STAGES: Array<[RegExp, string]> = [
   [/medical\s*exam/i, 'Medical Examination'],
   [/\binterview\b|personality\s*test/i, 'Interview'],
 ];
+
+const OFFLINE_DOC_RULES: Array<[RegExp, string]> = [
+  [/\b(?:application\s+form|prescribed\s+(?:format|proforma)|duly\s+filled\s+form)\b|निर्धारित\s+प्रपत्र|आवेदन\s+पत्र/iu, 'Duly filled official Application Form / Proforma (PDF ke saath print karein)'],
+  [/\b(?:self[\s-]*attested|attested\s+cop(?:y|ies)|photocop(?:y|ies)|xerox)\b|स्व[\s-]*अभिप्रमाणित/iu, 'Original certificates aur unki self-attested photocopies'],
+  [/\b(?:mark\s*sheet|educational\s+(?:qualification|certificate)|degree|diploma|matric|10th|12th|graduation|post\s*graduation)\b|शैक्षणिक\s+योग्यता|अंक\s*पत्र/iu, 'Educational qualification marksheets & degree/diploma certificates'],
+  [/\b(?:passport\s*size|recent\s+colou?r(?:ed)?\s+photo|photographs?)\b|पासपोर्ट\s+साइज\s+फोटो/iu, 'Recent passport-size colour photographs'],
+  [/\b(?:aadha?r|pan\s+card|voter\s*id|driving\s+licen[cs]e|photo\s+id|identity\s+proof|id\s+proof)\b|पहचान\s+पत्र|आधार/iu, 'Valid photo ID proof (Aadhaar / PAN / Voter ID / DL)'],
+  [/\b(?:caste\s+certificate|category\s+certificate|sc\/?st|obc|ebc|ews\s+certificate|non[\s-]*creamy\s+layer)\b|जाति\s+प्रमाण\s*पत्र/iu, 'Caste / Category certificate (SC / ST / OBC / EBC / EWS, agar lagu ho)'],
+  [/\b(?:domicile|residential\s+certificate|residence\s+certificate|permanent\s+resident)\b|निवास\s+प्रमाण\s*पत्र|आवासीय/iu, 'Domicile / Residence certificate (agar lagu ho)'],
+  [/\b(?:experience\s+certificate|work\s+experience|service\s+certificate)\b|अनुभव\s+प्रमाण\s*पत्र/iu, 'Experience / Service certificates'],
+  [/\b(?:bio[\s-]*data|curriculum\s+vitae|\bcv\b|resume)\b/iu, 'Updated Bio-data / Resume (CV)'],
+  [/\b(?:no\s+objection\s+certificate|\bnoc\b)\b|अनापत्ति\s+प्रमाण\s*पत्र/iu, 'No Objection Certificate (NOC) — agar pehle se naukri me hain'],
+  [/\b(?:medical\s+council|nmc|mci|nursing\s+council|bar\s+council|registration\s+certificate)\b/iu, 'Relevant Council Registration Certificate'],
+  [/\b(?:demand\s+draft|bank\s+draft|\bdd\b|postal\s+order|\bipo\b|fee\s+receipt|challan)\b|डिमांड\s+ड्राफ्ट/iu, 'Fee Demand Draft (DD) / Postal Order / Payment receipt'],
+  [/\b(?:date\s+of\s+birth\s+proof|birth\s+certificate|age\s+proof|matriculation\s+certificate)\b|जन्म\s+तिथि\s+प्रमाण/iu, 'Date of Birth proof (10th certificate / Birth certificate)'],
+  [/\b(?:self[\s-]*addressed\s+(?:stamped\s+)?envelope|stamped\s+envelope)\b|स्व[\s-]*पता\s+लिखा\s+लिफाफा/iu, 'Self-addressed stamped envelope (agar notice me maanga gaya ho)'],
+];
+
+/** Extracts strictly grounded offline/walk-in submission details from PDF text (never invents). */
+export function extractOfflineApplicationDetails(rawText: string): Partial<NoticeFacts> {
+  const text = String(rawText || '').replace(/\s+/g, ' ').trim();
+  const out: Partial<NoticeFacts> = {};
+  if (!text) return out;
+
+  const modes: string[] = [];
+  if (/walk[\s-]*in|साक्षात्कार/iu.test(text)) modes.push('Walk-In Interview');
+  if (/speed\s+post|स्पीड\s+पोस्ट/iu.test(text)) modes.push('Speed Post');
+  if (/registered\s+post|पंजीकृत\s+डाक/iu.test(text)) modes.push('Registered Post');
+  if (/\bby\s+hand\b|व्यक्तिगत\s+रूप\s+से|स्वयं\s+जमा/iu.test(text)) modes.push('By Hand');
+  if (/\bby\s+(?:post|ordinary\s+post)\b|डाक\s+द्वारा/iu.test(text) && !modes.some((m) => m.includes('Post'))) {
+    modes.push('By Post');
+  }
+  if (modes.length) out.submissionMode = modes.join(' / ');
+
+  const addrMatch = /(?:send\s+(?:their\s+)?(?:duly\s+filled\s+)?application(?:s|\s+form)?(?:\s+(?:by\s+(?:speed|registered|ordinary)?\s*post|by\s+hand))?\s+(?:to|at)|applications?\s+(?:should|must|may)\s+(?:be\s+)?(?:sent|submitted|addressed)(?:\s+(?:by\s+(?:speed|registered|ordinary)?\s*post|by\s+hand))?\s+(?:to|at)|submit\s+(?:at|to)\s+(?:the\s+)?office\s+of|address\s+for\s+submission\s*[:\-]|report\s+(?:at|to)\s*[:\-]?|venue\s*[:\-])\s*([^;]{12,180}?(?:\b\d{6}\b|\.(?=\s|$)|(?=\s+(?:on\s+or\s+before|latest\s+by|along\s+with|with\s+all|super\s*scribed|the\s+envelope))))/i.exec(text);
+  if (addrMatch && addrMatch[1]) {
+    const cleaned = cleanOcrText(addrMatch[1].replace(/[.,;:\s]+$/, ''));
+    if (cleaned && cleaned.length >= 10) out.submissionAddress = cleaned;
+  }
+
+  const repMatch = /(?:reporting|registration)\s*time\s*[:\-]?\s*(\d{1,2}[:.]\d{2}\s*(?:a\.?m\.?|p\.?m\.?|hrs)?(?:\s*(?:to|-)\s*\d{1,2}[:.]\d{2}\s*(?:a\.?m\.?|p\.?m\.?|hrs)?)?)/i.exec(text);
+  if (repMatch) out.reportingTime = repMatch[1].toUpperCase().replace(/\./g, '').trim();
+
+  const envMatch = /(?:superscribed?\s+(?:as|with)|envelope\s+(?:should|must)\s+be\s+superscribed(?:\s+as|\s+with)?|mention(?:ed)?\s+on\s+(?:the\s+)?top\s+of\s+(?:the\s+)?envelope)\s*[:\-]?\s*["'“‘]?([^"'”’.;]{6,120})/i.exec(text);
+  if (envMatch && envMatch[1]) {
+    const cleaned = cleanOcrText(envMatch[1]);
+    if (cleaned && cleaned.length >= 6) out.envelopeSubject = cleaned;
+  }
+
+  const feeMatch = /((?:demand\s+draft|bank\s+draft|indian\s+postal\s+order|\bipo\b|neft|rtgs)(?:(?!(?<!\b(?:rs|no|dr|mr|ms|sr|jr))\.\s|\.$|;).){0,180})/i.exec(text);
+  if (feeMatch && feeMatch[1] && /(?:rs\.?\s*[\d,]|₹\s*[\d,]|inr\s*[\d,]|favou?r\s+of|payable\s+at)/i.test(feeMatch[1])) {
+    const cleaned = cleanOcrText(feeMatch[1].replace(/[.,;:\s]+$/, ''));
+    if (cleaned) out.offlineFeeMode = cleaned;
+  }
+
+  const docs: string[] = [];
+  for (const [re, label] of OFFLINE_DOC_RULES) {
+    if (re.test(text)) docs.push(label);
+  }
+  if (docs.length) out.requiredDocuments = docs;
+
+  return out;
+}
 
 export function extractNoticeFacts(kind: NoticeKind, rawText: string): NoticeFacts {
   const text = rawText.replace(/\s+/g, ' ');
@@ -188,6 +256,12 @@ export function extractNoticeFacts(kind: NoticeKind, rawText: string): NoticeFac
     if (sal) f.salary = `₹${Number(sal[1].replace(/,/g, '')).toLocaleString('en-IN')}${sal[2] ? ' ' + sal[2].toLowerCase() : ''}`;
     const q = /qualification\s*[:\-]\s*([^]{20,320}?\.)(?=\s+[A-Z][a-z])(?:\s+The\s+candidates\s+who[^]*?\.(?=\s+[A-Z][a-z]|\s*$))?/i.exec(text);
     if (q) { const cq = cleanOcrText(q[0].replace(/^qualification\s*[:\-]\s*/i, '')); if (cq && /ph\.?\s*d|degree|graduat|post\s*graduat|m\.?\s*tech|b\.?\s*tech|diploma|master|bachelor/i.test(cq)) f.qualificationText = cq; }
+    const offline = extractOfflineApplicationDetails(text);
+    Object.assign(f, {
+      ...offline,
+      reportingTime: f.reportingTime || offline.reportingTime,
+      venue: f.venue || offline.submissionAddress,
+    });
   }
 
   if (kind === 'EXAM_SCHEDULE' || kind === 'ADMIT_CARD') {
@@ -330,6 +404,65 @@ export function buildNoticeSectionsHtml(params: {
     out.push(`  <h2>Candidates ke liye zaroori baatein</h2>`);
   }
   if (steps.length) out.push(`  <ol>`, ...steps.map((s) => `    <li>${s}</li>`), `  </ol>`);
+  return out;
+}
+
+/**
+ * Renders a plain-language Offline / Walk-In guide built strictly from facts extracted from the PDF.
+ * Emits nothing if no grounded offline details were extracted.
+ */
+export function buildOfflineDetailsSectionHtml(params: {
+  facts: NoticeFacts;
+  kind: NoticeKind;
+  notificationUrl: string;
+  includeSteps?: boolean;
+}): string[] {
+  const { facts, kind } = params;
+  const rows: Array<[string, string]> = [];
+  if (facts.submissionMode) rows.push(['Form Jama / Mode', facts.submissionMode]);
+  const where = facts.venue || facts.submissionAddress;
+  if (where) rows.push([kind === 'WALK_IN' ? 'Interview Venue (Kahan Jana Hai)' : 'Form Bhejne ka Pata (Address)', where]);
+  if (facts.reportingTime) rows.push(['Reporting Time', facts.reportingTime]);
+  if (facts.envelopeSubject) rows.push(['Lifafe Par Kya Likhein', facts.envelopeSubject]);
+  if (facts.offlineFeeMode) rows.push(['Fee / Payment Mode', facts.offlineFeeMode]);
+
+  const docs = facts.requiredDocuments || [];
+  if (rows.length === 0 && docs.length === 0) return [];
+
+  const pdfLink = params.notificationUrl
+    ? `<a href="${esc(params.notificationUrl)}" target="_blank" rel="noopener noreferrer">Official PDF</a>`
+    : 'Official PDF';
+  const out: string[] = [
+    `  <h2>${kind === 'WALK_IN' ? 'Walk-In Venue &amp; Documents Checklist' : 'Offline Form Guide (Kahan, Kaise Aur Kya Documents)'}</h2>`,
+  ];
+  if (rows.length) {
+    out.push(
+      `  <table class="omnihub-offline-table">`,
+      `    <tbody>`,
+      ...rows.map(([k, v]) => `      <tr><th>${esc(k)}</th><td>${esc(v)}</td></tr>`),
+      `    </tbody>`,
+      `  </table>`
+    );
+  }
+  if (docs.length) {
+    out.push(
+      `  <h3>Zaroori Documents Checklist (PDF ke anusaar)</h3>`,
+      `  <ul class="omnihub-docs-list">`,
+      ...docs.map((d) => `    <li>${esc(d)}</li>`),
+      `  </ul>`
+    );
+  }
+  if (params.includeSteps) {
+    const steps: string[] = [
+      `${pdfLink} download karke usme diya gaya Application Form / Proforma print karein.`,
+      `Form ko saaf handwriting me bharein aur sabhi zaroori documents ki self-attested photocopy lagayein.`,
+      facts.envelopeSubject ? `Lifafe (envelope) ke upar saaf likhein: <strong>${esc(facts.envelopeSubject)}</strong>.` : `Lifafe ke upar post ka naam aur Advt No. saaf likhein.`,
+      where
+        ? `Bhara hua form <strong>${esc(facts.submissionMode || 'Speed Post / By Hand')}</strong> se is pate par bhejein: <strong>${esc(where)}</strong>.`
+        : `Bhara hua form official PDF me diye gaye address par last date se pehle bhejein.`,
+    ];
+    out.push(`  <h3>Form Fill aur Submit karne ka Aasaan Tareeka</h3>`, `  <ol>`, ...steps.map((s) => `    <li>${s}</li>`), `  </ol>`);
+  }
   return out;
 }
 
