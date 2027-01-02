@@ -5,9 +5,9 @@
  *              HTTPS security headers (HSTS, nosniff, Referrer-Policy), HTTPS author URL guard,
  *              header logo guard, clean archive & post polish, interactive 2-column Age Calculator,
  *              zero-upload Photo & Signature KB Resizer, zero-login Saved Jobs & Deadline Tracker,
- *              interactive offline document checklist, Rank Math breadcrumbs, JobPosting JSON-LD,
- *              favicon.ico 301 fallback, and Kadence-compatible empty-category guidance.
- * Version:     1.7.0
+ *              interactive offline document checklist, Rank Math breadcrumbs, JobPosting + FAQPage JSON-LD,
+ *              free IndexNow instant indexing ping, favicon.ico 301 fallback, and empty-category guidance.
+ * Version:     1.8.0
  * License:     Apache-2.0
  *
  * Install as a must-use plugin: copy to wp-content/mu-plugins/omnihub-brand-ux.php.
@@ -1053,3 +1053,169 @@ add_action('wp_footer', function () {
 </script>
     <?php
 }, 95);
+
+/**
+ * 13. Auto-emit FAQPage JSON-LD on single posts containing OmniHub Q/A pairs (zero duplicate if already present).
+ *     Directly targets voice/long-tail searches like "<vacancy> last date", "age limit", "qualification", "DD fee".
+ */
+add_action('wp_head', function () {
+    if (!is_singular('post')) {
+        return;
+    }
+    $pid = get_queried_object_id();
+    $post = get_post($pid);
+    if (!$post || $post->post_status !== 'publish') {
+        return;
+    }
+    $content = (string) $post->post_content;
+    if (stripos($content, '"FAQPage"') !== false) {
+        return;
+    }
+    $entities = array();
+    if (preg_match_all('#<p[^>]*>\s*<strong>\s*(Q\.[^<]{4,240})\s*</strong>\s*<br\s*/?>\s*Ans\.\s*(.*?)\s*</p>#is', $content, $matches, PREG_SET_ORDER)) {
+        foreach ($matches as $m) {
+            $q = trim(html_entity_decode(wp_strip_all_tags($m[1]), ENT_QUOTES, 'UTF-8'));
+            $a = trim(html_entity_decode(wp_strip_all_tags($m[2]), ENT_QUOTES, 'UTF-8'));
+            if ($q && $a && strlen($a) >= 5) {
+                $entities[] = array(
+                    '@type' => 'Question',
+                    'name' => $q,
+                    'acceptedAnswer' => array(
+                        '@type' => 'Answer',
+                        'text' => $a,
+                    ),
+                );
+            }
+        }
+    }
+    if (count($entities) < 2) {
+        return;
+    }
+    $ld = array(
+        '@context' => 'https://schema.org',
+        '@type' => 'FAQPage',
+        'mainEntity' => array_slice($entities, 0, 8),
+    );
+    echo '<script type="application/ld+json" id="ohd-post-faqpage">' . wp_json_encode($ld, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) . '</script>' . "\n";
+}, 41);
+
+/**
+ * 14. Auto Search-Intent meta description fallback for posts published without custom Rank Math description.
+ */
+add_filter('rank_math/frontend/description', function ($desc) {
+    if (!empty($desc) || !is_singular('post') || !function_exists('ohd_info')) {
+        return $desc;
+    }
+    $pid = get_queried_object_id();
+    $i = ohd_info($pid);
+    $title = get_the_title($pid);
+    $parts = array($title);
+    if (!empty($i['vac'])) {
+        $parts[] = 'Posts: ' . $i['vac'];
+    }
+    if (!empty($i['key'])) {
+        $parts[] = ucfirst($i['keylbl'] ?: 'Date') . ': ' . ohd_fmt($i['key']);
+    }
+    if (!empty($i['mode_label'])) {
+        $parts[] = $i['mode_label'];
+    }
+    $parts[] = 'Official notification PDF, eligibility, fee aur direct link OmniHub Daily par.';
+    return mb_strimwidth(implode(' | ', $parts), 0, 158, '...');
+}, 20);
+
+/**
+ * 15. Free, zero-config IndexNow key verification endpoint + instant auto-ping on publish/update.
+ *     Notifies Bing, DuckDuckGo, Yandex, Seznam & AI search engines within seconds (no API key or cost).
+ */
+function omnihub_get_indexnow_key() {
+    $key = get_option('ohd_indexnow_key', '');
+    if (!is_string($key) || !preg_match('/^[a-f0-9]{32}$/', $key)) {
+        $key = md5(wp_salt('auth') . '|' . home_url('/'));
+        update_option('ohd_indexnow_key', $key, false);
+    }
+    return $key;
+}
+
+function omnihub_ping_indexnow_urls($urls) {
+    $host = parse_url(home_url('/'), PHP_URL_HOST);
+    if (!$host || empty($urls)) {
+        return array('ok' => false, 'reason' => 'empty_host_or_urls');
+    }
+    $clean = array();
+    foreach ((array) $urls as $u) {
+        if (is_string($u) && strpos($u, home_url('/')) === 0) {
+            $clean[] = $u;
+        }
+    }
+    $clean = array_values(array_unique(array_slice($clean, 0, 100)));
+    if (empty($clean)) {
+        return array('ok' => false, 'reason' => 'no_valid_urls');
+    }
+    $key = omnihub_get_indexnow_key();
+    $body = wp_json_encode(array(
+        'host' => $host,
+        'key' => $key,
+        'keyLocation' => home_url('/' . $key . '.txt'),
+        'urlList' => $clean,
+    ), JSON_UNESCAPED_SLASHES);
+
+    $res = wp_remote_post('https://api.indexnow.org/indexnow', array(
+        'timeout' => 5,
+        'blocking' => true,
+        'headers' => array('Content-Type' => 'application/json; charset=utf-8'),
+        'body' => $body,
+    ));
+    if (is_wp_error($res)) {
+        return array('ok' => false, 'error' => $res->get_error_message());
+    }
+    $code = (int) wp_remote_retrieve_response_code($res);
+    return array('ok' => ($code >= 200 && $code < 300), 'status' => $code, 'count' => count($clean));
+}
+
+add_action('template_redirect', function () {
+    $uri = isset($_SERVER['REQUEST_URI']) ? parse_url($_SERVER['REQUEST_URI'], PHP_URL_PATH) : '';
+    if (!is_string($uri) || !preg_match('#^/([a-f0-9]{32})\.txt$#', $uri, $m)) {
+        return;
+    }
+    $key = omnihub_get_indexnow_key();
+    if (hash_equals($key, $m[1])) {
+        status_header(200);
+        header('Content-Type: text/plain; charset=utf-8');
+        header('X-Robots-Tag: noindex');
+        echo $key;
+        exit;
+    }
+}, 1);
+
+add_action('transition_post_status', function ($new_status, $old_status, $post) {
+    if (!$post || $post->post_type !== 'post' || $new_status !== 'publish') {
+        return;
+    }
+    if (wp_is_post_revision($post->ID) || wp_is_post_autosave($post->ID)) {
+        return;
+    }
+    // Debounce repeated saves of the same post within 10 minutes.
+    $tkey = 'ohd_inow_' . (int) $post->ID;
+    if (get_transient($tkey)) {
+        return;
+    }
+    set_transient($tkey, 1, 600);
+    $url = get_permalink($post->ID);
+    if (!$url) {
+        return;
+    }
+    $host = parse_url(home_url('/'), PHP_URL_HOST);
+    $key = omnihub_get_indexnow_key();
+    wp_remote_post('https://api.indexnow.org/indexnow', array(
+        'timeout' => 3,
+        'blocking' => false,
+        'headers' => array('Content-Type' => 'application/json; charset=utf-8'),
+        'body' => wp_json_encode(array(
+            'host' => $host,
+            'key' => $key,
+            'keyLocation' => home_url('/' . $key . '.txt'),
+            'urlList' => array($url, home_url('/')),
+        ), JSON_UNESCAPED_SLASHES),
+    ));
+}, 20, 3);
+

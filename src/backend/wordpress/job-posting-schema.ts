@@ -26,6 +26,7 @@ export interface JobPostingDecision {
 }
 
 const REGION_BY_SOURCE: Record<string, string> = {
+  CENTRAL: 'India',
   BIHAR: 'Bihar',
   JHARKHAND: 'Jharkhand',
   UP: 'Uttar Pradesh',

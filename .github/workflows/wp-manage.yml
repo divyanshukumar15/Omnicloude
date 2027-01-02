@@ -26,6 +26,7 @@ on:
           - update-2047
           - ensure-tools-pages
           - upgrade-slugs-301
+          - ping-indexnow
           - seo-2027
 
 permissions:
@@ -336,6 +337,20 @@ jobs:
               command -v wp >/dev/null && wp cache flush || true
               command -v wp >/dev/null && wp litespeed-purge all 2>/dev/null || true
               echo "UPGRADE_SLUGS_301_WORKFLOW: OK"
+            elif [ "$ACTION" = "ping-indexnow" ]; then
+              wp eval '
+                if (!function_exists("omnihub_ping_indexnow_urls")) { fwrite(STDERR, "ERROR: deploy-plugins v1.8.0 first\n"); exit(1); }
+                $urls = array(home_url("/"), home_url("/photo-resizer/"), home_url("/age-calculator/"));
+                foreach (get_posts(array("post_type" => "post", "post_status" => "publish", "numberposts" => 100)) as $p) {
+                  $urls[] = get_permalink($p->ID);
+                }
+                $key = omnihub_get_indexnow_key();
+                echo "INDEXNOW_KEY_URL=" . home_url("/" . $key . ".txt") . "\n";
+                $res = omnihub_ping_indexnow_urls($urls);
+                echo "INDEXNOW_RESULT=" . wp_json_encode($res) . "\n";
+                if (empty($res["ok"])) { exit(1); }
+                echo "PING_INDEXNOW: OK\n";
+              '
             elif [ "$ACTION" = "seo-2027" ]; then
               if [ ! -f "$HOME/.omnihub-stage/seo-2027-upgrade.php" ]; then
                 echo "::error::seo-2027-upgrade.php not staged"
