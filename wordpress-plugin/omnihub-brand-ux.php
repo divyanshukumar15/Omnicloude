@@ -1,11 +1,12 @@
 <?php
 /**
  * Plugin Name: OmniHub Brand & UX Polish
- * Description: Companion mu-plugin for OmniHub Daily v5: unified modern design tokens, homepage &
+ * Description: Companion mu-plugin for OmniHub Daily v6 (Bharat Command): unified flagship design tokens,
+ *              HTTPS security headers (HSTS, nosniff, Referrer-Policy), HTTPS author URL guard,
  *              header logo guard, clean archive & post polish, interactive 2-column Age Calculator
  *              shortcode with DD/MM/YYYY readout, Rank Math breadcrumbs, favicon.ico 301 fallback,
  *              and Kadence-compatible empty-category guidance.
- * Version:     1.3.0
+ * Version:     1.4.0
  * License:     Apache-2.0
  *
  * Install as a must-use plugin: copy to wp-content/mu-plugins/omnihub-brand-ux.php.
@@ -14,6 +15,31 @@
 if (!defined('ABSPATH')) {
     exit;
 }
+
+/**
+ * 0. Security headers (HSTS, nosniff, Referrer-Policy) + force HTTPS on author profile URLs.
+ */
+add_action('send_headers', function () {
+    if (is_ssl() && !headers_sent()) {
+        header('Strict-Transport-Security: max-age=31536000; includeSubDomains');
+        header('X-Content-Type-Options: nosniff');
+        header('Referrer-Policy: strict-origin-when-cross-origin');
+    }
+});
+
+add_filter('get_the_author_url', function ($url) {
+    if (is_string($url) && stripos($url, 'http://omnihubdaily.com') === 0) {
+        return 'https://' . substr($url, 7);
+    }
+    return $url;
+});
+
+add_filter('get_the_author_meta', function ($value, $field) {
+    if ($field === 'user_url' && is_string($value) && stripos($value, 'http://omnihubdaily.com') === 0) {
+        return 'https://' . substr($value, 7);
+    }
+    return $value;
+}, 10, 2);
 
 /**
  * 1. Redirect /favicon.ico requests to the configured WordPress Site Icon (fallback when no static file).
@@ -31,7 +57,7 @@ add_action('template_redirect', function () {
 }, 1);
 
 /**
- * 2. Unified v5 brand tokens & global layout polish (loads on front page, pages, posts, archives, search).
+ * 2. Unified v6 flagship brand tokens & global layout polish (loads on front page, pages, posts, archives, search).
  */
 add_action('wp_head', function () {
     if (!is_front_page() && !is_home() && !is_singular() && !is_archive() && !is_search()) {
@@ -40,10 +66,11 @@ add_action('wp_head', function () {
     ?>
 <style id="omnihub-brand-ux">
 :root {
-    --oh-navy: #0B2D6B;
-    --oh-navy-deep: #061A40;
+    --oh-navy: #071936;
+    --oh-navy-mid: #0C2B5E;
+    --oh-navy-deep: #040F22;
     --oh-royal: #1D4ED8;
-    --oh-orange: #F97316;
+    --oh-orange: #FF5A1F;
     --oh-green: #059669;
     --oh-violet: #6D28D9;
     --oh-red: #DC2626;
@@ -233,9 +260,18 @@ add_action('wp_head', function () {
 }, 20);
 
 /**
- * 3. Clean 3-column OmniHub Daily v5 footer replacing sparse default Kadence bar.
+ * 3. Clean 3-column OmniHub Daily v6 footer replacing sparse default Kadence bar.
  */
-add_action('kadence_before_footer_close', function () {
+function omnihub_brand_logo_svg($size = 28) {
+    $s = (int) $size;
+    return '<svg width="' . $s . '" height="' . $s . '" viewBox="0 0 40 40" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" style="flex-shrink:0;vertical-align:middle">'
+        . '<rect width="40" height="40" rx="11" fill="#071936"/>'
+        . '<path d="M20 6L32 11.2V20.2C32 27.2 26.8 32.1 20 34.4C13.2 32.1 8 27.2 8 20.2V11.2L20 6Z" fill="#0F3A7A" stroke="#FF5A1F" stroke-width="2"/>'
+        . '<path d="M14.2 20.4L18.2 24.4L26.2 15.8" stroke="#10B981" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/>'
+        . '</svg>';
+}
+
+function omnihub_render_v6_footer() {
     $cl = function ($slug, $label) {
         $t = get_category_by_slug($slug);
         return $t ? '<li><a href="' . esc_url(get_category_link($t)) . '">' . esc_html($label) . '</a></li>' : '';
@@ -244,60 +280,43 @@ add_action('kadence_before_footer_close', function () {
         $p = get_page_by_path($slug);
         return $p ? '<li><a href="' . esc_url(get_permalink($p)) . '">' . esc_html($label) . '</a></li>' : '';
     };
-    ?>
-<div class="ohd-footer-wrap" id="ohd-v5-footer">
-  <div class="ohd-footer-grid">
-    <div class="ohd-footer-brand">
-      <h4>OmniHub Daily</h4>
-      <p>Official .gov.in aur .nic.in notification PDFs se verify kiye gaye Sarkari Naukri, Result, Answer Key aur Admit Card updates — bina clickbait aur bina anuman ke.</p>
-      <span class="ohd-footer-badge">&#10003; Independent Verified Portal</span>
-    </div>
-    <div>
-      <h4>Quick Sections</h4>
-      <ul class="ohd-footer-links">
-        <?php echo $cl('latest-jobs', 'Latest Jobs'); ?>
-        <?php echo $cl('result', 'Result Out'); ?>
-        <?php echo $cl('answer-key', 'Answer Key'); ?>
-        <?php echo $cl('admit-card', 'Admit Card'); ?>
-        <?php echo $cl('bihar-jobs', 'Bihar Jobs'); ?>
-        <?php echo $cl('staff-selection-commission', 'SSC Updates'); ?>
-        <?php echo $pl('age-calculator', 'Age Calculator'); ?>
-      </ul>
-    </div>
-    <div>
-      <h4>Trust &amp; Legal</h4>
-      <ul class="ohd-footer-links">
-        <?php echo $pl('about', 'About Us'); ?>
-        <?php echo $pl('editorial-policy', 'Editorial Policy (How We Verify)'); ?>
-        <?php echo $pl('corrections', 'Corrections / Galti Sudhaar'); ?>
-        <?php echo $pl('disclaimer', 'Disclaimer'); ?>
-        <?php echo $pl('privacy-policy', 'Privacy Policy'); ?>
-        <?php echo $pl('contact', 'Contact'); ?>
-      </ul>
-    </div>
-  </div>
-  <div class="ohd-footer-bottom">
-    <span>&copy; <?php echo esc_html(gmdate('Y')); ?> OmniHub Daily &middot; Sabse Pehle, Sabse Sahi</span>
-    <span>Independent informational site &mdash; not affiliated with any government agency.</span>
-  </div>
-</div>
-    <?php
+    return '<div class="ohd-footer-wrap" id="ohd-v5-footer">'
+        . '<div class="ohd-footer-grid">'
+        . '<div class="ohd-footer-brand">'
+        . '<h4 style="display:flex;align-items:center;gap:8px">' . omnihub_brand_logo_svg(28) . '<span>OmniHub<span style="color:#FF5A1F">Daily</span></span></h4>'
+        . '<p>Official .gov.in aur .nic.in notification PDFs se verify kiye gaye Sarkari Naukri, Result, Answer Key aur Admit Card updates &mdash; zero clickbait, zero login wall, zero fake dates.</p>'
+        . '<span class="ohd-footer-badge">&#10003; Independent Verified Portal</span>'
+        . '</div>'
+        . '<div><h4>Quick Sections</h4><ul class="ohd-footer-links">'
+        . $cl('latest-jobs', 'Latest Jobs')
+        . $cl('result', 'Result Out')
+        . $cl('answer-key', 'Answer Key')
+        . $cl('admit-card', 'Admit Card')
+        . $cl('bihar-jobs', 'Bihar Jobs')
+        . $cl('staff-selection-commission', 'SSC Updates')
+        . $pl('age-calculator', 'Age Calculator')
+        . '</ul></div>'
+        . '<div><h4>Trust &amp; Legal</h4><ul class="ohd-footer-links">'
+        . $pl('about', 'About Us')
+        . $pl('editorial-policy', 'Editorial Policy (How We Verify)')
+        . $pl('corrections', 'Corrections / Galti Sudhaar')
+        . $pl('disclaimer', 'Disclaimer')
+        . $pl('privacy-policy', 'Privacy Policy')
+        . $pl('contact', 'Contact')
+        . '</ul></div>'
+        . '</div>'
+        . '<div class="ohd-footer-bottom">'
+        . '<span>&copy; ' . esc_html(gmdate('Y')) . ' OmniHub Daily &middot; Sabse Pehle, Sabse Sahi</span>'
+        . '<span>Independent informational site &mdash; not affiliated with any government agency.</span>'
+        . '</div></div>';
+}
+
+add_action('kadence_before_footer_close', function () {
+    echo omnihub_render_v6_footer();
 });
 // Fallback if theme hook differs — render once via wp_footer inside JS replacement into .site-footer.
 add_action('wp_footer', function () {
-    $cl = function ($slug, $label) {
-        $t = get_category_by_slug($slug);
-        return $t ? '<li><a href="' . esc_url(get_category_link($t)) . '">' . esc_html($label) . '</a></li>' : '';
-    };
-    $pl = function ($slug, $label) {
-        $p = get_page_by_path($slug);
-        return $p ? '<li><a href="' . esc_url(get_permalink($p)) . '">' . esc_html($label) . '</a></li>' : '';
-    };
-    $html = '<div class="ohd-footer-wrap" id="ohd-v5-footer"><div class="ohd-footer-grid">'
-        . '<div class="ohd-footer-brand"><h4>OmniHub Daily</h4><p>Official .gov.in aur .nic.in notification PDFs se verify kiye gaye Sarkari Naukri, Result, Answer Key aur Admit Card updates — bina clickbait aur bina anuman ke.</p><span class="ohd-footer-badge">&#10003; Independent Verified Portal</span></div>'
-        . '<div><h4>Quick Sections</h4><ul class="ohd-footer-links">' . $cl('latest-jobs', 'Latest Jobs') . $cl('result', 'Result Out') . $cl('answer-key', 'Answer Key') . $cl('admit-card', 'Admit Card') . $cl('bihar-jobs', 'Bihar Jobs') . $cl('staff-selection-commission', 'SSC Updates') . $pl('age-calculator', 'Age Calculator') . '</ul></div>'
-        . '<div><h4>Trust &amp; Legal</h4><ul class="ohd-footer-links">' . $pl('about', 'About Us') . $pl('editorial-policy', 'Editorial Policy') . $pl('corrections', 'Corrections / Galti Sudhaar') . $pl('disclaimer', 'Disclaimer') . $pl('privacy-policy', 'Privacy Policy') . $pl('contact', 'Contact') . '</ul></div>'
-        . '</div><div class="ohd-footer-bottom"><span>&copy; ' . esc_html(gmdate('Y')) . ' OmniHub Daily &middot; Sabse Pehle, Sabse Sahi</span><span>Independent informational site &mdash; not affiliated with any government agency.</span></div></div>';
+    $html = omnihub_render_v6_footer();
     ?>
 <script>
 (function(){
